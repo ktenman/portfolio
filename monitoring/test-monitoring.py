@@ -646,7 +646,7 @@ def check_host_gates():
         assert logs == sorted(f'{service}.log' for service in services), logs
         step = workflow_step(deploy, 'Deploy with Docker Compose')
         for heartbeat, code in {'running 0': 0, 'restarting 1': 1, 'running 1': 1}.items():
-            command = f'{environment}export HEARTBEAT="{heartbeat}"\n{step}'
+            command = f'{environment}export HEARTBEAT="{heartbeat}" RADIO_STATIONS=\n{step}'
             assert run('bash', '-eo', 'pipefail', '-c', command, check=False).returncode == code, heartbeat
         log = Path(directory) / 'docker.log'
 

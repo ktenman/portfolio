@@ -9,7 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-const val IDENTS_FILE = "idents-v2.json"
+const val IDENTS_FILE = "idents.json"
 private const val IDENT_LEAD = 0.35
 private const val IDENT_TAIL = 0.05
 private const val STEP = 800

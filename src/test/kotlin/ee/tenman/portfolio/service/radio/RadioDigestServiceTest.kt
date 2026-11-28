@@ -368,9 +368,27 @@ class RadioDigestServiceTest {
   @Test
   fun `should leave the pause in place of a jingle saved before the voice check`() {
     held()
-    jingle("idents.json")
+    jingle(directory.resolve("idents"))
     service().build(DigestShow.WEEK, TODAY)
     expect(played()).toEqual(listOf("clip-1.m4a" to 180.0, "pause.m4a" to 181.0, "clip-2.m4a" to 361.0, "pause.m4a" to 362.0))
+  }
+
+  @Test
+  fun `should play its own jingle when an older backend overwrites the legacy one`() {
+    held()
+    jingle()
+    jingle(directory.resolve("idents"), "Sponsorteade õ", 9.0)
+    service().build(DigestShow.WEEK, TODAY)
+    expect(jingles()).toEqual(listOf("Džingel õ"))
+  }
+
+  @Test
+  fun `should start a story after its own jingle when an older backend overwrites the legacy one`() {
+    held()
+    jingle()
+    jingle(directory.resolve("idents"), "Sponsorteade õ", 9.0)
+    service().build(DigestShow.WEEK, TODAY)
+    expect(read<Digest>(digest().resolve(DIGEST_FILE))?.stories?.map { it.start }).toEqual(listOf(0.0, 185.4))
   }
 
   @Test
@@ -542,11 +560,14 @@ class RadioDigestServiceTest {
     importance: Int,
   ) = JudgedStory(title, "Kokkuvõte", listOf(row), row, "news", importance, 5, false, "Põhjus")
 
-  private fun jingle(index: String = IDENTS_FILE): Path {
-    val library = Files.createDirectories(directory.resolve("idents"))
-    val ident = Ident(Station.KUKU, "Samost ja Aaspõllu", "kuku-samost-ja-aaspollu.m4a", 5.0)
-    save(library.resolve(index), listOf(ident))
-    return Files.writeString(library.resolve(ident.file), "Džingel õ")
+  private fun jingle(
+    library: Path = RadioProperties(recordings = directory).idents,
+    sound: String = "Džingel õ",
+    seconds: Double = 5.0,
+  ): Path {
+    val ident = Ident(Station.KUKU, "Samost ja Aaspõllu", "kuku-samost-ja-aaspollu.m4a", seconds)
+    save(Files.createDirectories(library).resolve(IDENTS_FILE), listOf(ident))
+    return Files.writeString(library.resolve(ident.file), sound)
   }
 
   private fun built(vararg ages: Long) = ages.forEach { writtenDigest(directory, TODAY.minusDays(it), emptyList()) }
@@ -563,10 +584,15 @@ class RadioDigestServiceTest {
     return rows.captured
   }
 
-  private fun played(): List<Pair<String, Double>> {
+  private fun played(): List<Pair<String, Double>> = rendered().map { it.audio.name to it.end }
+
+  private fun jingles(): List<String> =
+    rendered().map { it.audio }.filter { it.startsWith(directory.resolve("idents")) }.map(Files::readString)
+
+  private fun rendered(): List<Span> {
     val spans = slot<List<Span>>()
     verify { renderer.render(capture(spans), any(), any(), any(), any(), any(), any()) }
-    return spans.captured.map { it.audio.name to it.end }
+    return spans.captured
   }
 
   private fun stub(name: String) {

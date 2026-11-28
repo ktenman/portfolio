@@ -12,7 +12,7 @@
       <div
         v-for="track in tracks"
         :key="track.station"
-        class="grid grid-cols-[72px_minmax(0,1fr)] items-end gap-x-3"
+        class="grid grid-cols-[5rem_minmax(0,1fr)] items-end gap-x-3"
         data-testid="radio-day-track"
       >
         <span
@@ -107,7 +107,7 @@
       </div>
       <div
         v-if="current"
-        class="pointer-events-none absolute inset-0 grid grid-cols-[72px_minmax(0,1fr)] gap-x-3"
+        class="pointer-events-none absolute inset-0 grid grid-cols-[5rem_minmax(0,1fr)] gap-x-3"
         aria-hidden="true"
       >
         <div
@@ -118,7 +118,7 @@
       </div>
     </div>
     <div
-      class="mt-1.5 grid grid-cols-[72px_minmax(0,1fr)] gap-x-3"
+      class="mt-1.5 grid grid-cols-[5rem_minmax(0,1fr)] gap-x-3"
       aria-hidden="true"
       data-testid="radio-day-hours"
     >
