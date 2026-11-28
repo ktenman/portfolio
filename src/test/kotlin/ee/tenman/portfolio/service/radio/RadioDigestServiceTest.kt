@@ -366,6 +366,14 @@ class RadioDigestServiceTest {
   }
 
   @Test
+  fun `should leave the pause in place of a jingle saved before the voice check`() {
+    held()
+    jingle("idents.json")
+    service().build(DigestShow.WEEK, TODAY)
+    expect(played()).toEqual(listOf("clip-1.m4a" to 180.0, "pause.m4a" to 181.0, "clip-2.m4a" to 361.0, "pause.m4a" to 362.0))
+  }
+
+  @Test
   fun `should tag the digest audio with the station heard longest`() {
     held(listOf(EpisodeChapter(0.0, "Ust-Luga"), EpisodeChapter(150.0, "Telia")), Station.ARIPAEV)
     every { model.judge(any(), any(), any()) } returns Judgement(listOf(story("Rünnakud Ust-Lugas", "r1", 5), story("Valimised", "r3", 4)))
@@ -534,10 +542,10 @@ class RadioDigestServiceTest {
     importance: Int,
   ) = JudgedStory(title, "Kokkuvõte", listOf(row), row, "news", importance, 5, false, "Põhjus")
 
-  private fun jingle(): Path {
+  private fun jingle(index: String = IDENTS_FILE): Path {
     val library = Files.createDirectories(directory.resolve("idents"))
     val ident = Ident(Station.KUKU, "Samost ja Aaspõllu", "kuku-samost-ja-aaspollu.m4a", 5.0)
-    save(library.resolve(IDENTS_FILE), listOf(ident))
+    save(library.resolve(index), listOf(ident))
     return Files.writeString(library.resolve(ident.file), "Džingel õ")
   }
 
