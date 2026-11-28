@@ -35,6 +35,7 @@ data class RadioProperties(
   val elmarLive: String = "https://router.euddn.net/8103046e16b71d15d692b57c187875c7/elmar.mp3",
   val skyplusLive: String = "https://stream.skymedia.ee/live/SKYPLUS",
   val raadio2Live: String = "https://icecast.err.ee/raadio2.mp3",
+  val vikerraadioLive: String = "https://icecast.err.ee/vikerraadio.mp3",
   val bucket: String = "radio",
   val localDays: Long = 7,
   val dropRaw: Boolean = true,
@@ -44,7 +45,7 @@ data class RadioProperties(
   val jingles: Path
     get() = recordings.resolve("jingles")
   val idents: Path
-    get() = recordings.resolve("idents")
+    get() = recordings.resolve("idents/v2")
 }
 
 enum class RecordingState {

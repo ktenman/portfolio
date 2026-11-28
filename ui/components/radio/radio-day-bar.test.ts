@@ -203,7 +203,7 @@ describe('RadioDayBar', () => {
   })
 
   it('should keep the name of a station beside its track', () => {
-    expect(tracks()[0].classes()).toContain('grid-cols-[72px_minmax(0,1fr)]')
+    expect(tracks()[0].classes()).toContain('grid-cols-[5rem_minmax(0,1fr)]')
   })
 
   it('should put each recording on the track of its station', () => {
@@ -228,7 +228,7 @@ describe('RadioDayBar', () => {
 
   it('should line the hours up with the tracks', () => {
     const row = bar().get('[data-testid="radio-day-hours"]')
-    expect(row.classes()).toContain('grid-cols-[72px_minmax(0,1fr)]')
+    expect(row.classes()).toContain('grid-cols-[5rem_minmax(0,1fr)]')
   })
 
   const room = (recorded: (typeof FINISHED)[], planned: typeof DAY.planned, at: number) => {
