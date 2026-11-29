@@ -301,7 +301,6 @@ function formatDate(dateString: string): string {
   }
 
   .nav-glyph {
-    width: 2.75rem;
     height: 2.75rem;
   }
 
