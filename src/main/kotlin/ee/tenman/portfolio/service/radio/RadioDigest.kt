@@ -8,7 +8,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 const val DIGEST_FILE = "digest.json"
-const val PAUSE_SECONDS = 1.0
+const val PAUSE_SECONDS = 0.2
 private const val ROW_SECONDS = 60.0
 private val DAY_NAME = Regex("""\d{4}-\d{2}-\d{2}""")
 private const val SCORE_FLOOR = 8
@@ -135,7 +135,7 @@ fun fitted(
   clips: List<DigestClip>,
   seconds: Double,
 ): List<DigestClip> =
-  clips.fold(emptyList()) { kept, clip -> (kept + clip).takeIf { it.sumOf(DigestClip::length) + gaps(it).sum() <= seconds } ?: kept }
+  clips.fold(emptyList()) { kept, clip -> if ((kept + clip).sumOf { it.length + PAUSE_SECONDS } <= seconds) kept + clip else kept }
 
 fun dominant(stories: List<DigestStory>): Station = heard(stories).first()
 

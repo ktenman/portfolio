@@ -9,7 +9,9 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
+import kotlin.io.path.listDirectoryEntries
 import kotlin.math.abs
+import kotlin.math.log10
 import kotlin.math.sqrt
 
 class RadioRenderServiceTest {
@@ -92,9 +94,15 @@ class RadioRenderServiceTest {
     writeRecording(directory, listOf(FixturePart("raw.mp3", 0.0, taped(directory, "raw", 30))))
     val shares = mutableListOf<Double>()
     val episode = directory.resolve("episode.m4a")
-    service.render(timeline(directory).spans, listOf(2.0 to 28.0), listOf(0.0 to "Uudised"), "Keskpäevatund", episode, Station.KUKU) {
-      shares += it
-    }
+    service.render(
+      timeline(directory).spans,
+      listOf(2.0 to 28.0),
+      listOf(0.0 to "Uudised"),
+      "Keskpäevatund",
+      episode,
+      Station.KUKU,
+      progress = { shares += it },
+    )
     expect(shares.zipWithNext().all { (a, b) -> a <= b } to (shares.last() >= 0.9)).toEqual(true to true)
   }
 
@@ -158,35 +166,60 @@ class RadioRenderServiceTest {
 
   @Test
   fun `should join clips from two episodes with a chapter per story`() {
-    val first = directory.resolve("esimene-klipp.m4a")
-    val second = directory.resolve("teine-klipp.m4a")
-    service.clip(episode("esimene", 30), 5.0, 15.0, first)
-    service.clip(episode("teine", 20), 2.0, 10.0, second)
-    val unused = directory.resolve("puudub.pcm")
-    val spans = listOf(Span(0.0, 10.0, unused, 0.0, first), Span(10.0, 18.0, unused, 10.0, second))
-    val digest = directory.resolve("nadal.m4a")
-    service.render(spans, listOf(0.0 to 10.0, 10.0 to 18.0), listOf(0.0 to "Ust-Luga", 10.0 to "Telia"), "Nädal", digest, Station.KUKU)
+    val digest = whooshed(emptyList(), 0.3)
     val titles = probe(digest)["chapters"].toList().map { it["tags"]["title"].asString() }
     expect((abs(duration(digest) - 18.0) <= 0.1) to titles).toEqual(true to listOf("Ust-Luga", "Telia"))
   }
 
   @Test
-  fun `should cut a jingle to the length asked for`() {
-    expect(abs(duration(jingle()) - 5.2) <= 0.05).toEqual(true)
+  fun `should mix a whoosh in where it is asked to start`() {
+    val audio = decoded(whooshed())
+    expect((loud(audio, 9.9, 10.4) > 100) to (loud(audio, 2.0, 9.5) < 10)).toEqual(true to true)
   }
 
   @Test
-  fun `should level a jingle three units under a story`() {
-    expect(abs(level(jingle()).first + 17) <= 0.5).toEqual(true)
+  fun `should mix a whoosh in at each start it is given`() {
+    val audio = decoded(whooshed(listOf(2.0, 12.0)))
+    expect(listOf(loud(audio, 2.15, 2.65) > 100, loud(audio, 12.15, 12.65) > 100, loud(audio, 3.0, 11.5) < 10))
+      .toEqual(listOf(true, true, true))
   }
 
   @Test
-  fun `should fade a jingle out over its last second`() {
-    val audio = decoded(jingle())
-    expect(loud(audio, 4.95, 5.15) < loud(audio, 2.0, 3.0) / 4).toEqual(true)
+  fun `should keep the length of a digest a whoosh is mixed into`() {
+    expect(abs(duration(whooshed(listOf(17.5))) - 18.0) <= 0.1).toEqual(true)
   }
 
-  private fun jingle(): Path = directory.resolve("tunnus.m4a").also { service.ident(episode("saade", 20), 4.0, 5.2, it) }
+  @Test
+  fun `should keep the chapters of a digest a whoosh is mixed into`() {
+    expect(probe(whooshed())["chapters"].toList().map { it["tags"]["title"].asString() }).toEqual(listOf("Ust-Luga", "Telia"))
+  }
+
+  @Test
+  fun `should leave no copy of the whoosh beside the digest`() {
+    expect(whooshed().parent.listDirectoryEntries("whoosh*")).toEqual(emptyList())
+  }
+
+  @Test
+  fun `should keep each story at its own level where a whoosh is mixed in`() {
+    val audio = decoded(whooshed(amplitude = 0.3))
+    expect(abs(20 * log10(loud(audio, 2.0, 9.0) / loud(audio, 13.0, 17.0))) <= 0.5).toEqual(true)
+  }
+
+  private fun whooshed(
+    whooshes: List<Double> = listOf(9.75),
+    amplitude: Double = 0.0,
+  ): Path {
+    val unused = directory.resolve("puudub.pcm")
+    val spans =
+      listOf(
+        Span(0.0, 10.0, unused, 0.0, episode("esimene", 10, amplitude)),
+        Span(10.0, 18.0, unused, 10.0, episode("teine", 8, amplitude)),
+      )
+    val digest = directory.resolve("nadal.m4a")
+    val marks = listOf(0.0 to "Ust-Luga", 10.0 to "Telia")
+    service.render(spans, listOf(0.0 to 10.0, 10.0 to 18.0), marks, "Nädal", digest, Station.KUKU, whooshes = whooshes)
+    return digest
+  }
 
   private fun loud(
     audio: ShortArray,

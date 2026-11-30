@@ -26,12 +26,12 @@ class RadioEpisodeService(
 ) {
   private val log = LoggerFactory.getLogger(javaClass)
 
-  fun make(directory: Path): Boolean {
+  fun make(directory: Path) {
     val todo = todo(directory)
-    if (todo.isEmpty()) return false
+    if (todo.isEmpty()) return
     val name = directory.fileName.toString()
     radioProgressService.start(name, plan(directory, todo))
-    return runCatching { cut(directory, todo) }.onFailure { fail(directory, it) }.also { radioProgressService.finish(name) }.isSuccess
+    runCatching { cut(directory, todo) }.onFailure { fail(directory, it) }.also { radioProgressService.finish(name) }
   }
 
   private fun plan(
