@@ -4,10 +4,12 @@ import ee.tenman.portfolio.domain.Station
 import org.springframework.stereotype.Service
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.min
+import kotlin.math.round
 
 @Service
 class RadioRenderService {
@@ -19,22 +21,33 @@ class RadioRenderService {
     target: Path,
     station: Station,
     progress: (Double) -> Unit = {},
+    whooshes: List<Double> = emptyList(),
   ) {
     val found = pieces(spans, keep)
     val length = found.sumOf { it.end - it.start }
     val chapters = Files.createTempFile(target.parent, "chapters", ".txt")
     val log = Files.createTempFile(target.parent, "ffmpeg", ".log")
+    val whoosh = if (whooshes.isEmpty()) null else Files.createTempFile(target.parent, "whoosh", ".wav")
     runCatching {
       Files.writeString(chapters, metadata(marks, length))
-      val graph = graph(found)
+      whoosh?.let(::unpack)
+      val inputs = spans.map { it.audio } + listOfNotNull(whoosh)
+      val graph = mixed(graph(found), spans.size, whooshes)
       val share = { seconds: Double -> min(1.0, seconds / length) }
-      run(measure(spans, graph), log) { progress(MEASURE_SHARE * share(it)) }
+      run(measure(inputs, graph), log) { progress(MEASURE_SHARE * share(it)) }
       val volume = "$graph,volume=${decibels(log)}dB[level]"
-      run(encode(spans, volume, chapters, title, target, station), log) { progress(MEASURE_SHARE + (1 - MEASURE_SHARE) * share(it)) }
+      run(encode(inputs, volume, chapters, title, target, station), log) { progress(MEASURE_SHARE + (1 - MEASURE_SHARE) * share(it)) }
     }.also {
       Files.deleteIfExists(chapters)
       Files.deleteIfExists(log)
+      whoosh?.let(Files::deleteIfExists)
     }.getOrThrow()
+  }
+
+  private fun unpack(target: Path) {
+    checkNotNull(javaClass.classLoader.getResourceAsStream(WHOOSH)) { "Missing resource $WHOOSH" }.use {
+      Files.copy(it, target, StandardCopyOption.REPLACE_EXISTING)
+    }
   }
 
   private fun graph(found: List<Piece>): String {
@@ -47,37 +60,30 @@ class RadioRenderService {
     return trims.joinToString(";") + ";" + found.indices.joinToString("") { "[p$it]" } + "concat=n=${found.size}:v=0:a=1"
   }
 
+  private fun mixed(
+    graph: String,
+    count: Int,
+    whooshes: List<Double>,
+  ): String {
+    if (whooshes.isEmpty()) return graph
+    val split = "[$count:a]asplit=${whooshes.size}" + whooshes.indices.joinToString("") { "[w$it]" }
+    val delays = whooshes.mapIndexed { n, start -> "[w$n]adelay=delays=${round(start * 1000).toLong()}:all=1[d$n]" }
+    val mix = "[joined]" + whooshes.indices.joinToString("") { "[d$it]" } + "amix=inputs=${whooshes.size + 1}:duration=first:normalize=0"
+    return (listOf("$graph[joined]", split) + delays + mix).joinToString(";")
+  }
+
   fun clip(
     source: Path,
     start: Double,
     end: Double,
     target: Path,
-  ) = levelled(source, start, end - start, target, emptyList(), TARGET_LUFS)
-
-  fun ident(
-    source: Path,
-    start: Double,
-    seconds: Double,
-    target: Path,
-  ) {
-    val fades = listOf("afade=t=in:d=$IDENT_IN", "afade=t=out:st=${plain(seconds - IDENT_OUT)}:d=$IDENT_OUT")
-    levelled(source, start, seconds, target, fades, IDENT_LUFS)
-  }
-
-  private fun levelled(
-    source: Path,
-    start: Double,
-    seconds: Double,
-    target: Path,
-    filters: List<String>,
-    lufs: Double,
   ) {
     val log = Files.createTempFile(target.parent, "ffmpeg", ".log")
-    val input = FFMPEG + listOf("-ss", plain(start), "-t", plain(seconds), "-i", source.toString())
+    val input = FFMPEG + listOf("-ss", plain(start), "-t", plain(end - start), "-i", source.toString())
     runCatching {
-      run(input + listOf("-af", (filters + LOUDNESS).joinToString(","), "-f", "null", "-"), log) {}
-      val level = (filters + "volume=${decibels(log, lufs)}dB").joinToString(",")
-      run(input + listOf("-loglevel", "error", "-y", "-af", level, "-c:a", "aac", "-b:a", CLIP_BITRATE, target.toString()), log) {}
+      run(input + listOf("-af", LOUDNESS, "-f", "null", "-"), log) {}
+      val encode = listOf("-loglevel", "error", "-y", "-af", "volume=${decibels(log)}dB", "-c:a", "aac", "-b:a", CLIP_BITRATE)
+      run(input + encode + target.toString(), log) {}
     }.also { Files.deleteIfExists(log) }.getOrThrow()
   }
 
@@ -91,29 +97,23 @@ class RadioRenderService {
   }
 
   private fun ffmpeg(
-    spans: List<Span>,
+    inputs: List<Path>,
     vararg flags: String,
-  ): List<String> = FFMPEG + listOf("-progress", "pipe:1", *flags) + spans.flatMap { listOf("-i", it.audio.toString()) }
+  ): List<String> = FFMPEG + listOf("-progress", "pipe:1", *flags) + inputs.flatMap { listOf("-i", it.toString()) }
 
   private fun measure(
-    spans: List<Span>,
+    inputs: List<Path>,
     graph: String,
-  ): List<String> = ffmpeg(spans) + listOf("-filter_complex", "$graph,$LOUDNESS[level]", "-map", "[level]", "-f", "null", "-")
+  ): List<String> = ffmpeg(inputs) + listOf("-filter_complex", "$graph,$LOUDNESS[level]", "-map", "[level]", "-f", "null", "-")
 
-  private fun decibels(
-    log: Path,
-    lufs: Double = TARGET_LUFS,
-  ): String = String.format(Locale.ROOT, "%.2f", gain(Files.readString(log), lufs))
+  private fun decibels(log: Path): String = String.format(Locale.ROOT, "%.2f", gain(Files.readString(log)))
 
-  private fun gain(
-    log: String,
-    lufs: Double,
-  ): Double {
+  private fun gain(log: String): Double {
     val summaries = log.split("Summary:").drop(1)
     check(summaries.isNotEmpty()) { "FFmpeg printed no loudness summary: ${tail(log.lines())}" }
     val measured = summaries.filter { reading(it, "I") > SILENCE_LUFS }
     if (measured.isEmpty()) return 0.0
-    return min(lufs - measured.maxOf { reading(it, "I") }, CEILING_DBTP - measured.maxOf { reading(it, "Peak") })
+    return min(TARGET_LUFS - measured.maxOf { reading(it, "I") }, CEILING_DBTP - measured.maxOf { reading(it, "Peak") })
   }
 
   private fun reading(
@@ -125,15 +125,15 @@ class RadioRenderService {
   }
 
   private fun encode(
-    spans: List<Span>,
+    inputs: List<Path>,
     graph: String,
     chapters: Path,
     title: String,
     target: Path,
     station: Station,
   ): List<String> {
-    val count = spans.size.toString()
-    return ffmpeg(spans, "-loglevel", "error", "-y") +
+    val count = inputs.size.toString()
+    return ffmpeg(inputs, "-loglevel", "error", "-y") +
       listOf("-i", chapters.toString(), "-filter_complex", graph, "-map", "[level]", "-map_metadata", count, "-map_chapters", count) +
       listOf("-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart") +
       listOf("-metadata", "title=$title", "-metadata", "artist=${station.label}", target.toString())
@@ -166,15 +166,13 @@ class RadioRenderService {
   companion object {
     private const val TIMEOUT_MINUTES = 10L
     private const val TARGET_LUFS = -14.0
-    private const val IDENT_LUFS = -17.0
-    private const val IDENT_IN = 0.03
-    private const val IDENT_OUT = 1.0
     private const val CEILING_DBTP = -1.5
     private const val SILENCE_LUFS = -70.0
     private const val MEASURE_SHARE = 0.25
     private const val CLIP_BITRATE = "192k"
     private const val LOUDNESS = "ebur128=peak=true:framelog=quiet"
     private const val SILENCE = "anullsrc=r=48000:cl=stereo"
+    private const val WHOOSH = "radio/whoosh.wav"
     private val FFMPEG = listOf("ffmpeg", "-hide_banner", "-nostdin", "-nostats")
   }
 }
