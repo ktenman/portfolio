@@ -1,26 +1,39 @@
 import { computed, ref, watch, type Ref, type WritableComputedRef } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import { STORAGE_KEYS } from '../constants'
-import { NOT_ENOUGH_HISTORY, type MonthlyProfit } from '../services/monthly-profit'
+import type { PeriodProfit } from '../services/period-profit'
 import { useToast } from './use-toast'
 
-export type SummaryInterval = 'daily' | 'monthly'
-type IntervalView = 'daily' | 'pending' | 'monthly'
+export type SummaryInterval = 'daily' | 'weekly' | 'monthly'
 
 interface IntervalSource {
-  model: Readonly<Ref<MonthlyProfit | null | undefined>>
+  model: Readonly<Ref<PeriodProfit | null | undefined>>
   error: Readonly<Ref<Error | null>>
   platforms: Readonly<Ref<string[]>>
 }
 
-const LOAD_FAILED = 'Could not load the monthly history. Press Monthly to try again.'
+export const INTERVAL_OPTIONS: { value: SummaryInterval; label: string }[] = [
+  { value: 'daily', label: 'Daily' },
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+]
+
+const notEnough = (interval: string) =>
+  `Not enough daily summary history to calculate ${interval} changes.`
+
+export const PERIOD_INTERVALS = {
+  weekly: { label: 'Weekly', units: 'weeks', notEnough: notEnough('weekly') },
+  monthly: { label: 'Monthly', units: 'months', notEnough: notEnough('monthly') },
+}
+
+export type PeriodInterval = keyof typeof PERIOD_INTERVALS
 
 export const useStoredInterval = (): WritableComputedRef<SummaryInterval> => {
   const stored = useLocalStorage<string>(STORAGE_KEYS.SUMMARY_INTERVAL, 'daily', {
     listenToStorageChanges: false,
   })
   return computed<SummaryInterval>({
-    get: () => (stored.value === 'monthly' ? 'monthly' : 'daily'),
+    get: () => INTERVAL_OPTIONS.find(option => option.value === stored.value)?.value ?? 'daily',
     set: value => {
       stored.value = value
     },
@@ -35,24 +48,31 @@ export const useSummaryInterval = (
   const isPending = ref(false)
   const announcement = ref('')
 
-  const view = computed<IntervalView>(() => {
+  const period = computed(() =>
+    interval.value === 'weekly' ? PERIOD_INTERVALS.weekly : PERIOD_INTERVALS.monthly
+  )
+  const loading = computed(() => `Loading ${period.value.units}`)
+
+  const view = computed<SummaryInterval | 'pending'>(() => {
     if (interval.value === 'daily') return 'daily'
-    return isPending.value ? 'pending' : 'monthly'
+    return isPending.value && model.value === undefined ? 'pending' : interval.value
   })
 
   const choose = (next: SummaryInterval) => {
     if (next === interval.value) return
     announcement.value = ''
     interval.value = next
-    isPending.value = next === 'monthly'
+    isPending.value = next !== 'daily'
   }
 
   watch(
     () => (isPending.value ? model.value : undefined),
-    months => {
-      if (months === undefined) return
+    current => {
+      if (current === undefined) return
       isPending.value = false
-      announcement.value = months ? `Monthly profit ${months.span}` : NOT_ENOUGH_HISTORY
+      announcement.value = current
+        ? `${period.value.label} profit ${current.span}`
+        : period.value.notEnough
     }
   )
 
@@ -62,10 +82,11 @@ export const useSummaryInterval = (
 
   watch(error, current => {
     if (!current || interval.value === 'daily' || model.value !== undefined) return
+    const { label } = period.value
     isPending.value = false
     interval.value = 'daily'
-    toast.error(LOAD_FAILED)
+    toast.error(`Could not load the ${label.toLowerCase()} history. Press ${label} to try again.`)
   })
 
-  return { view, announcement, choose }
+  return { view, announcement, choose, loading }
 }

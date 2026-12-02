@@ -60,13 +60,7 @@
 
 .extreme-content {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 4px 6px;
-  align-items: center;
-}
-
-.extreme-swatch {
-  width: 9px;
+  gap: 4px;
 }
 
 .extreme-label {
@@ -76,7 +70,6 @@
 
 .extreme-value {
   display: flex;
-  grid-column: 1 / -1;
   gap: 6px;
   align-items: baseline;
 }

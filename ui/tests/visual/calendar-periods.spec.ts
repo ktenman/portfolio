@@ -36,6 +36,13 @@ const headRow = (page: Page) =>
     }
   })
 
+const periodOrder = (page: Page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('.calendar-head .period > *')]
+      .sort((a, b) => a.getBoundingClientRect().x - b.getBoundingClientRect().x)
+      .map(item => item.getAttribute('aria-label') ?? 'dates')
+  )
+
 const cellSize = async (page: Page) => {
   const cell = await page.locator('.calendar-grid.compact .aspect-square').first().boundingBox()
   return [cell!.width, cell!.height]
@@ -145,6 +152,12 @@ test.describe('wide layout', () => {
     const after = await headRow(page)
 
     expect([before.extra, after.laterX]).toEqual([0, before.laterX])
+  })
+
+  test('the period arrows pair up before the dates', async ({ page }) => {
+    await openRoute(page, '/')
+    await expect(dates(page)).toBeVisible()
+    expect(await periodOrder(page)).toEqual(['Earlier period', 'Later period', 'dates'])
   })
 })
 

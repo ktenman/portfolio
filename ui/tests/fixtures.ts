@@ -13,9 +13,12 @@ import {
   type DailyProfitCalendar,
 } from '../services/daily-profit-calendar'
 import type { Page } from '../models/page'
-import { buildMonthlyProfit, type MonthlyProfit } from '../services/monthly-profit'
+import { buildMonthlyProfit } from '../services/monthly-profit'
+import type { PeriodProfit } from '../services/period-profit'
 import { mergeHistoricalWithCurrent } from '../services/summary-aggregator'
+import { buildWeeklyProfit } from '../services/weekly-profit'
 import { SERIES_RESPONSE, TODAY_SUMMARY } from './visual/summary-fixture'
+import { addDays, isoWeekOf } from '../utils/iso-dates'
 
 export const mockPlatforms = [
   { name: 'AVIVA', displayName: 'Aviva' },
@@ -166,9 +169,18 @@ export const createDailyProfitCalendar = (
 export const createMonthlyProfit = (
   rows: PortfolioSummaryDto[] = mergeHistoricalWithCurrent(SERIES_RESPONSE, TODAY_SUMMARY),
   today = '2026-01-15'
-): MonthlyProfit => {
+): PeriodProfit => {
   const model = buildMonthlyProfit(rows, today)
   if (!model) throw new Error('expected a monthly profit')
+  return model
+}
+
+export const createWeeklyProfit = (
+  rows: PortfolioSummaryDto[] = mergeHistoricalWithCurrent(SERIES_RESPONSE, TODAY_SUMMARY),
+  today = '2026-01-15'
+): PeriodProfit => {
+  const model = buildWeeklyProfit(rows, today)
+  if (!model) throw new Error('expected a weekly profit')
   return model
 }
 
@@ -177,6 +189,14 @@ export const createMissingMonthRows = (): PortfolioSummaryDto[] => [
   createCalendarRow('2021-07-31', 100),
   createCalendarRow('2021-09-30', 200),
 ]
+
+export const createMissingWeekProfit = (): PeriodProfit =>
+  createWeeklyProfit(
+    Array.from({ length: 120 }, (_, index) => addDays('2023-12-31', 7 * index))
+      .filter(date => isoWeekOf(date) !== '2025-W10')
+      .map((date, index) => createCalendarRow(date, index)),
+    '2026-04-12'
+  )
 
 export const createHoldingDto = (name: string, percentage: number): DiversificationHoldingDto => ({
   name,

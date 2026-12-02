@@ -2,20 +2,26 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { computed, nextTick, ref, watch, type WritableComputedRef } from 'vue'
 import { enableAutoUnmount } from '@vue/test-utils'
 import { renderWithProviders } from '../tests/test-utils'
-import { createMonthlyProfit } from '../tests/fixtures'
+import { createMonthlyProfit, createWeeklyProfit } from '../tests/fixtures'
 import { STORAGE_KEYS } from '../constants'
-import { NOT_ENOUGH_HISTORY, type MonthlyProfit } from '../services/monthly-profit'
+import type { PeriodProfit } from '../services/period-profit'
 import { toasts } from './use-toast'
-import { useStoredInterval, useSummaryInterval, type SummaryInterval } from './use-summary-interval'
+import {
+  PERIOD_INTERVALS,
+  useStoredInterval,
+  useSummaryInterval,
+  type SummaryInterval,
+} from './use-summary-interval'
 
 enableAutoUnmount(afterEach)
 
 const KEY = STORAGE_KEYS.SUMMARY_INTERVAL
 const FAILED = 'Could not load the monthly history. Press Monthly to try again.'
+const WEEKLY_FAILED = 'Could not load the weekly history. Press Weekly to try again.'
 
-const setup = (model?: MonthlyProfit | null, error: Error | null = null) => {
+const setup = (model?: PeriodProfit | null, error: Error | null = null) => {
   const source = {
-    model: ref<MonthlyProfit | null | undefined>(model),
+    model: ref<PeriodProfit | null | undefined>(model),
     error: ref<Error | null>(error),
     platforms: ref(['LHV']),
   }
@@ -35,6 +41,27 @@ const setup = (model?: MonthlyProfit | null, error: Error | null = null) => {
   return { ...state, source, spoken }
 }
 
+const setupCached = () => {
+  localStorage.setItem(KEY, 'monthly')
+  let state!: ReturnType<typeof useSummaryInterval>
+  renderWithProviders({
+    setup() {
+      const interval = useStoredInterval()
+      const model = computed(() =>
+        interval.value === 'weekly' ? createWeeklyProfit() : createMonthlyProfit()
+      )
+      state = useSummaryInterval(interval, { model, error: ref(null), platforms: ref(['LHV']) })
+      return {}
+    },
+    template: '<div></div>',
+  })
+  const views: string[] = []
+  const spoken: string[] = []
+  watch(state.view, value => views.push(value), { flush: 'sync' })
+  watch(state.announcement, value => value && spoken.push(value), { flush: 'sync' })
+  return { ...state, views, spoken }
+}
+
 const toastsShown = () => toasts.value.map(toast => [toast.message, toast.type])
 
 const pendingSwitch = async () => {
@@ -49,6 +76,12 @@ const storedSwitch = async () => {
   return setup()
 }
 
+it('explains why there is no weekly or monthly model', () =>
+  expect([PERIOD_INTERVALS.weekly.notEnough, PERIOD_INTERVALS.monthly.notEnough]).toEqual([
+    'Not enough daily summary history to calculate weekly changes.',
+    'Not enough daily summary history to calculate monthly changes.',
+  ]))
+
 describe('useSummaryInterval', () => {
   beforeEach(() => {
     localStorage.clear()
@@ -61,7 +94,7 @@ describe('useSummaryInterval', () => {
     expect([interval.value, view.value]).toEqual(['daily', 'daily'])
   })
 
-  it.each(['Monthly', '"monthly"', '', 'weekly'])('opens Daily for the stored value %j', value => {
+  it.each(['Monthly', '"monthly"', '', 'yearly'])('opens Daily for the stored value %j', value => {
     localStorage.setItem(KEY, value)
 
     expect(setup().interval.value).toBe('daily')
@@ -76,6 +109,57 @@ describe('useSummaryInterval', () => {
     await nextTick()
 
     expect([restored, spoken]).toEqual(['monthly', []])
+  })
+
+  it('restores a stored Weekly silently', async () => {
+    localStorage.setItem(KEY, 'weekly')
+    const { view, source, spoken } = setup()
+    const restored = view.value
+
+    source.model.value = createWeeklyProfit()
+    await nextTick()
+
+    expect([restored, spoken]).toEqual(['weekly', []])
+  })
+
+  it('switches from Monthly to Weekly at once and announces the weekly span', async () => {
+    const { choose, views, spoken } = setupCached()
+
+    choose('weekly')
+    await nextTick()
+
+    expect([views, spoken]).toEqual([['weekly'], ['Weekly profit Jun – Dec 2025']])
+  })
+
+  it('reads Loading weeks while Weekly is pending', async () => {
+    const { view, choose, loading } = setup()
+
+    choose('weekly')
+    await nextTick()
+
+    expect([view.value, loading.value]).toEqual(['pending', 'Loading weeks'])
+  })
+
+  it('returns to Daily with a toast naming Weekly when the history fails', async () => {
+    const { interval, choose, source } = setup()
+    choose('weekly')
+    await nextTick()
+
+    source.error.value = new Error('down')
+    await nextTick()
+
+    expect([interval.value, toastsShown()]).toEqual(['daily', [[WEEKLY_FAILED, 'error']]])
+  })
+
+  it('announces when there is not enough weekly history', async () => {
+    const { choose, source, spoken } = setup()
+    choose('weekly')
+    await nextTick()
+
+    source.model.value = null
+    await nextTick()
+
+    expect(spoken).toEqual([PERIOD_INTERVALS.weekly.notEnough])
   })
 
   it('switches to cached months at once and announces the span', async () => {
@@ -118,7 +202,7 @@ describe('useSummaryInterval', () => {
     source.model.value = null
     await nextTick()
 
-    expect(spoken).toEqual([NOT_ENOUGH_HISTORY])
+    expect(spoken).toEqual([PERIOD_INTERVALS.monthly.notEnough])
   })
 
   it.each([

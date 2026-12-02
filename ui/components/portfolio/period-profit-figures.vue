@@ -4,23 +4,23 @@
       <div>
         <dl class="figure-row">
           <div class="figure">
-            <dt class="figure-label">Up months</dt>
-            <dd class="figure-value">{{ model.upMonths }}</dd>
+            <dt class="figure-label">Up {{ model.unit.name }}s</dt>
+            <dd class="figure-value">{{ model.up }}</dd>
           </div>
           <div class="figure">
-            <dt class="figure-label">Down months</dt>
-            <dd class="figure-value">{{ model.downMonths }}</dd>
+            <dt class="figure-label">Down {{ model.unit.name }}s</dt>
+            <dd class="figure-value">{{ model.down }}</dd>
           </div>
           <div class="figure">
-            <dt class="figure-label">Flat months</dt>
+            <dt class="figure-label">Flat {{ model.unit.name }}s</dt>
             <dd class="figure-value">
-              {{ model.flatMonths }}
-              <span class="figure-hint">{{ MONTH_FLAT_HINT }}</span>
+              {{ model.flat }}
+              <span class="figure-hint">{{ flatHint(model.unit) }}</span>
             </dd>
           </div>
           <div class="figure">
-            <dt class="figure-label">Average month</dt>
-            <dd class="figure-value" :class="getGainLossClass(model.averageMonth)">
+            <dt class="figure-label">Average {{ model.unit.name }}</dt>
+            <dd class="figure-value" :class="getGainLossClass(model.average)">
               <span v-if="average">
                 <span>{{ average[0] }}</span>
                 <span class="figure-cents">{{ average[1] }}</span>
@@ -39,19 +39,18 @@
           :key="extreme.label"
           type="button"
           class="extreme-btn platform-btn md-down:min-h-11"
-          @click="emit('select', extreme.month.key)"
+          @click="emit('select', extreme.period.key)"
         >
           <span class="extreme-content">
-            <daily-profit-cell :variant="extreme.variant" class="extreme-swatch" />
             <span class="extreme-label">
               {{ extreme.label }}
               <span class="sr-only">by euro profit</span>
             </span>
             <span class="extreme-value">
-              <span class="extreme-amount" :class="getGainLossClass(extreme.month.change)">
-                {{ formatCurrencyChange(extreme.month.change) }}
+              <span class="extreme-amount" :class="getGainLossClass(extreme.period.change)">
+                {{ formatCurrencyChange(extreme.period.change) }}
               </span>
-              <span>{{ extreme.month.label }}</span>
+              <span>{{ extreme.period.label }}</span>
             </span>
           </span>
         </button>
@@ -62,21 +61,18 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
-import { extremeMonths, MONTH_FLAT_HINT, type MonthlyProfit } from '../../services/monthly-profit'
+import { extremePeriods, flatHint, type PeriodProfit } from '../../services/period-profit'
 import { formatCurrencyChange, getGainLossClass, splitCents } from '../../utils/formatters'
-import DailyProfitCell from './daily-profit-cell.vue'
 
-const props = defineProps<{ model: MonthlyProfit }>()
+const props = defineProps<{ model: PeriodProfit }>()
 
 const emit = defineEmits<{ select: [key: string] }>()
 
 const average = computed(() =>
-  props.model.averageMonth === null
-    ? null
-    : splitCents(formatCurrencyChange(props.model.averageMonth))
+  props.model.average === null ? null : splitCents(formatCurrencyChange(props.model.average))
 )
 
-const extremes = computed(() => extremeMonths(props.model))
+const extremes = computed(() => extremePeriods(props.model))
 </script>
 
 <style scoped src="./profit-figures.css"></style>

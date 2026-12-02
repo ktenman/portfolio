@@ -1,10 +1,16 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { NOT_ENOUGH_HISTORY, type MonthlyProfit } from '../../services/monthly-profit'
+import { PERIOD_INTERVALS, type PeriodInterval } from '../../composables/use-summary-interval'
+import type { PeriodProfit } from '../../services/period-profit'
 import { mergeHistoricalWithCurrent } from '../../services/summary-aggregator'
-import { createMissingMonthRows, createMonthlyProfit } from '../../tests/fixtures'
+import {
+  createCalendarRow as row,
+  createMissingMonthRows,
+  createMonthlyProfit,
+  createWeeklyProfit,
+} from '../../tests/fixtures'
 import { SERIES_RESPONSE, TODAY_SUMMARY } from '../../tests/visual/summary-fixture'
-import MonthlyProfitCalendar from './monthly-profit-calendar.vue'
+import PeriodProfitCalendar from './period-profit-calendar.vue'
 
 enableAutoUnmount(afterEach)
 
@@ -12,20 +18,28 @@ const ROWS = mergeHistoricalWithCurrent(SERIES_RESPONSE, TODAY_SUMMARY)
 const NOVEMBER = 'November 2025, +€12,307.39, +8.3%, Best of 7 months, ranked by euro profit'
 
 const mountCalendar = (
-  model: MonthlyProfit | null | undefined,
+  model: PeriodProfit | null | undefined,
   error: Error | null = null,
-  refreshing = false
-) => mount(MonthlyProfitCalendar, { props: { model, error, refreshing }, attachTo: document.body })
+  refreshing = false,
+  interval: PeriodInterval = 'monthly'
+) =>
+  mount(PeriodProfitCalendar, {
+    props: { interval, model, error, refreshing },
+    attachTo: document.body,
+  })
+
+const mountWeekly = (model: PeriodProfit | null | undefined, error: Error | null = null) =>
+  mountCalendar(model, error, false, 'weekly')
 
 type Wrapper = ReturnType<typeof mountCalendar>
 
 const cell = (wrapper: Wrapper, title: string) =>
   wrapper.find(`.calendar-grid [aria-label^="${title},"]`)
 const arrow = (wrapper: Wrapper, label: string) => wrapper.find(`button[aria-label="${label}"]`)
-const panelLabel = (wrapper: Wrapper) => wrapper.find('.month-label').text()
+const panelLabel = (wrapper: Wrapper) => wrapper.find('.period-label').text()
 const announced = (wrapper: Wrapper) => wrapper.find('[role="status"]').text()
 
-describe('MonthlyProfitCalendar', () => {
+describe('PeriodProfitCalendar', () => {
   it('shows placeholders until the months arrive', () => {
     const wrapper = mountCalendar(undefined)
 
@@ -38,7 +52,7 @@ describe('MonthlyProfitCalendar', () => {
   it('explains when there is not enough history', () => {
     const wrapper = mountCalendar(null)
 
-    expect(wrapper.text()).toBe(NOT_ENOUGH_HISTORY)
+    expect(wrapper.text()).toBe(PERIOD_INTERVALS.monthly.notEnough)
   })
 
   it('leaves announcing too little history to the interval switch', () =>
@@ -57,10 +71,21 @@ describe('MonthlyProfitCalendar', () => {
     ]).toEqual(['Monthly profit', 'Jun – Dec 2025', 'December 2025', 'true', undefined, ['Best']])
   })
 
-  it('lists the year coverage at the end of the legend', () =>
+  it('leaves the year coverage out of the legend', () =>
+    expect(mountCalendar(createMonthlyProfit()).find('.year-notes').exists()).toBe(false))
+
+  it('notes an unavailable year result at the end of the legend', () =>
     expect(
-      mountCalendar(createMonthlyProfit()).find('.calendar-legend > .year-notes:last-child').text()
-    ).toBe('2025 from 27 Jun'))
+      mountCalendar(
+        createMonthlyProfit([
+          row('2024-12-31', 0, 100),
+          row('2025-01-31', 200, 150),
+          row('2025-02-28', 300, 300),
+        ])
+      )
+        .find('.calendar-legend > .year-notes:last-child')
+        .text()
+    ).toBe('2025 · Percentage unavailable'))
 
   it('disables the previous arrow on the first month', async () => {
     const wrapper = mountCalendar(createMonthlyProfit())
@@ -157,4 +182,38 @@ describe('MonthlyProfitCalendar', () => {
       )
     ).toEqual([false, true])
   })
+
+  it('shows the weekly placeholders until the weeks arrive', () => {
+    const wrapper = mountWeekly(undefined)
+
+    expect([
+      wrapper.classes('weekly-profit-calendar'),
+      wrapper.attributes('aria-hidden'),
+      wrapper.find('.weekly-grid').exists(),
+    ]).toEqual([true, 'true', false])
+  })
+
+  it('explains when there is not enough weekly history', () =>
+    expect(mountWeekly(null).text()).toBe(PERIOD_INTERVALS.weekly.notEnough))
+
+  it('shows the weekly fixture with the latest week selected', () => {
+    const wrapper = mountWeekly(createWeeklyProfit())
+
+    expect([
+      wrapper.find('.calendar-heading').text(),
+      panelLabel(wrapper),
+      arrow(wrapper, 'Next week').attributes('aria-disabled'),
+    ]).toEqual(['Weekly profit', 'Week 1 · 29 Dec 2025 – 4 Jan 2026 · to 31 Dec 2025', 'true'])
+  })
+
+  it('leaves the weekly year coverage out of the legend', () =>
+    expect(mountWeekly(createWeeklyProfit()).find('.year-notes').exists()).toBe(false))
+
+  it('names the weekly history when a refresh fails', () =>
+    expect(
+      mountWeekly(createWeeklyProfit(), new Error('down')).find('.alert-warning span').text()
+    ).toBe('Could not refresh the weekly history. Showing data as of Wed 31 Dec 2025.'))
+
+  it("splits the phone card's months into week bands", () =>
+    expect(mountWeekly(createWeeklyProfit()).findAll('.week-bands').length).toBe(8))
 })

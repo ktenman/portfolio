@@ -46,6 +46,7 @@ enableAutoUnmount(afterEach)
 
 const PLATFORMS = ['LHV', 'TRADING212']
 const LOAD_FAILED = 'Could not load the monthly history. Press Monthly to try again.'
+const LATEST_WEEK = 'Week 1 · 29 Dec 2025 – 4 Jan 2026 · to 31 Dec 2025'
 
 const historicalPage = (totalPages: number) => ({
   content: SERIES_RESPONSE,
@@ -92,7 +93,12 @@ const monthCell = (wrapper: Wrapper, title: string) =>
   wrapper.find(`.monthly-profit-calendar .calendar-grid [aria-label^="${title},"]`)
 
 const monthLabel = (wrapper: Wrapper) =>
-  wrapper.find('.monthly-profit-calendar .month-label').text()
+  wrapper.find('.monthly-profit-calendar .period-label').text()
+
+const weekCell = (wrapper: Wrapper, name: string) =>
+  wrapper.find(`.weekly-profit-calendar .weekly-grid [aria-label^="${name}"]`)
+
+const weekLabel = (wrapper: Wrapper) => wrapper.find('.weekly-profit-calendar .period-label').text()
 
 const platform = (wrapper: Wrapper, name: string) =>
   wrapper.findAll('.platform-buttons button').find(button => button.text() === name)!
@@ -153,6 +159,89 @@ describe('PortfolioSummary interval', () => {
       has(wrapper, '.monthly-profit-calendar'),
       pressed(wrapper),
     ]).toEqual([true, false, ['Daily']])
+  })
+
+  it('offers Daily, Weekly and Monthly', async () => {
+    const wrapper = mountPage()
+
+    await settle()
+
+    expect(
+      intervalSwitch(wrapper)
+        .findAll('button')
+        .map(button => button.text())
+    ).toEqual(['Daily', 'Weekly', 'Monthly'])
+  })
+
+  it('selects the latest week after switching from Monthly', async () => {
+    localStorage.setItem(STORAGE_KEYS.SUMMARY_INTERVAL, 'monthly')
+    const wrapper = mountPage()
+    await settle()
+
+    await chip(wrapper, 'Weekly').trigger('click')
+
+    expect([has(wrapper, '[aria-busy="true"]'), weekLabel(wrapper), spoken(wrapper)]).toEqual([
+      false,
+      LATEST_WEEK,
+      'Weekly profit Jun – Dec 2025',
+    ])
+  })
+
+  it('shows placeholders, not old weeks, after a platform change', async () => {
+    localStorage.setItem(STORAGE_KEYS.SUMMARY_INTERVAL, 'weekly')
+    const changed = deferred<PortfolioSummaryDto[]>()
+    history.mockResolvedValueOnce(SERIES_RESPONSE).mockReturnValue(changed.promise)
+    const wrapper = mountPage()
+    await settle()
+    await weekCell(wrapper, 'Week 51 ·').trigger('click')
+    await platform(wrapper, 'LHV').trigger('click')
+    await settle()
+    const placeholder = [
+      has(wrapper, '.weekly-profit-calendar[aria-hidden="true"]'),
+      wrapper.findAll('tbody tr').length,
+    ]
+
+    changed.resolve(SERIES_RESPONSE)
+    await settle()
+
+    expect([placeholder, weekLabel(wrapper)]).toEqual([[true, 0], LATEST_WEEK])
+  })
+
+  it('never asks for another daily page in Weekly', async () => {
+    localStorage.setItem(STORAGE_KEYS.SUMMARY_INTERVAL, 'weekly')
+    vi.mocked(portfolioSummaryService.getHistorical)
+      .mockResolvedValueOnce(historicalPage(3))
+      .mockReturnValue(new Promise(() => {}))
+    const wrapper = mountPage()
+    await settle()
+
+    scroll.load()
+    await settle()
+
+    expect([scroll.canLoadMore(), nextPageSkeleton(wrapper)]).toEqual([false, false])
+  })
+
+  it('keeps Daily behind a veil reading Loading weeks while Weekly first loads', async () => {
+    const max = deferred<PortfolioSummaryDto[]>()
+    history.mockReturnValue(max.promise)
+    const wrapper = mountPage()
+    await settle()
+    await chip(wrapper, 'Weekly').trigger('click')
+    await settle()
+    const pending = [
+      has(wrapper, '.daily-profit-calendar'),
+      wrapper.find('[aria-busy="true"] .loading-veil.delayed').text(),
+    ]
+
+    max.resolve(SERIES_RESPONSE)
+    await settle()
+
+    expect([
+      pending,
+      weekLabel(wrapper),
+      wrapper.findAll('tbody tr').length,
+      spoken(wrapper),
+    ]).toEqual([[true, 'Loading weeks'], LATEST_WEEK, 28, 'Weekly profit Jun – Dec 2025'])
   })
 
   it('opens a stored Monthly with placeholders and never renders Daily first', async () => {

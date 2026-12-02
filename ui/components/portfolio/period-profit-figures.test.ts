@@ -1,15 +1,20 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { createCalendarRow as row, createMonthlyProfit } from '../../tests/fixtures'
-import type { MonthlyProfit } from '../../services/monthly-profit'
-import MonthlyProfitFigures from './monthly-profit-figures.vue'
+import {
+  createCalendarRow as row,
+  createMonthlyProfit,
+  createWeeklyProfit,
+} from '../../tests/fixtures'
+import type { PeriodProfit } from '../../services/period-profit'
+import DailyProfitCell from './daily-profit-cell.vue'
+import PeriodProfitFigures from './period-profit-figures.vue'
 
-const mountFigures = (model: MonthlyProfit = createMonthlyProfit()) =>
-  mount(MonthlyProfitFigures, { props: { model } })
+const mountFigures = (model: PeriodProfit = createMonthlyProfit()) =>
+  mount(PeriodProfitFigures, { props: { model } })
 
 const normalised = (text: string) => text.replace(/\s+/g, ' ').trim()
 
-describe('MonthlyProfitFigures', () => {
+describe('PeriodProfitFigures', () => {
   it('shows the counts, flat hint and average', () =>
     expect(
       mountFigures()
@@ -37,6 +42,9 @@ describe('MonthlyProfitFigures', () => {
         .map(span => normalised(span.text()))
     ).toEqual(['Best month by euro profit', '+€12,307.39', 'Nov 2025']))
 
+  it('marks a shortcut without a colour swatch', () =>
+    expect(mountFigures().findAllComponents(DailyProfitCell)).toEqual([]))
+
   it('shows a dash average and the excluded count without single months', () => {
     const wrapper = mountFigures(
       createMonthlyProfit([row('2025-01-15', 0), row('2025-03-31', 100)], '2030-01-01')
@@ -47,5 +55,28 @@ describe('MonthlyProfitFigures', () => {
       wrapper.find('.figures-excluded').text(),
       wrapper.findAll('button').length,
     ]).toEqual(['—', '1 month not counted, covering more than one month', 0])
+  })
+
+  it('counts weeks in weekly words', () => {
+    const wrapper = mountFigures(createWeeklyProfit())
+
+    expect([
+      wrapper.findAll('.figure-label, .figure-value').map(figure => normalised(figure.text())),
+      wrapper
+        .findAll('.extreme-label, .extreme-value > span:not(.extreme-amount)')
+        .map(span => normalised(span.text())),
+    ]).toEqual([
+      [
+        'Up weeks',
+        '24',
+        'Down weeks',
+        '3',
+        'Flat weeks',
+        '1 under ±0.2%',
+        'Average week',
+        '+€1,583.71',
+      ],
+      ['Best week by euro profit', 'W52 2025', 'Worst week by euro profit', 'W36 2025'],
+    ])
   })
 })

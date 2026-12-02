@@ -36,7 +36,6 @@
           @click="emit('select', extreme.day.date)"
         >
           <span class="extreme-content">
-            <daily-profit-cell :variant="extreme.variant" class="extreme-swatch" />
             <span class="extreme-label">{{ extreme.label }}</span>
             <span class="extreme-value">
               <span class="extreme-amount" :class="getGainLossClass(extreme.day.change)">
@@ -60,7 +59,6 @@ import {
 } from '../../services/daily-profit-calendar'
 import { formatCurrencyChange, getGainLossClass, splitCents } from '../../utils/formatters'
 import { formatDayMonth } from '../../utils/iso-dates'
-import DailyProfitCell from './daily-profit-cell.vue'
 
 const props = defineProps<{ calendar: DailyProfitCalendar }>()
 

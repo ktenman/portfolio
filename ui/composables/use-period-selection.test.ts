@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest'
 import { ref, watch } from 'vue'
 import type { PortfolioSummaryDto } from '../models/generated/domain-models'
-import type { MonthlyProfit } from '../services/monthly-profit'
+import type { PeriodProfit } from '../services/period-profit'
 import { mergeHistoricalWithCurrent } from '../services/summary-aggregator'
 import { createCalendarRow, createMonthlyProfit } from '../tests/fixtures'
 import { SERIES_RESPONSE, TODAY_SUMMARY } from '../tests/visual/summary-fixture'
-import { useMonthlyProfit } from './use-monthly-profit'
+import { usePeriodSelection } from './use-period-selection'
 
 const ROWS = mergeHistoricalWithCurrent(SERIES_RESPONSE, TODAY_SUMMARY)
 const NOVEMBER = 'November 2025, +€12,307.39, +8.3%, Best of 7 months, ranked by euro profit'
@@ -14,21 +14,21 @@ const build = (rows: PortfolioSummaryDto[] = ROWS) => createMonthlyProfit(rows, 
 
 const without = (key: string) => build(ROWS.filter(row => !row.date.startsWith(key)))
 
-const setup = (initial: MonthlyProfit | null | undefined = build()) => {
-  const model = ref<MonthlyProfit | null | undefined>(initial)
-  const selection = useMonthlyProfit(model)
+const setup = (initial: PeriodProfit | null | undefined = build()) => {
+  const model = ref<PeriodProfit | null | undefined>(initial)
+  const selection = usePeriodSelection(model)
   const spoken: string[] = []
   watch(selection.announcement, text => spoken.push(text), { flush: 'sync' })
   return { model, spoken, ...selection }
 }
 
-describe('useMonthlyProfit', () => {
+describe('usePeriodSelection', () => {
   it('selects the latest month when the months arrive', () => {
-    const { model, month, announcement } = setup(undefined)
+    const { model, period, announcement } = setup(undefined)
 
     model.value = build()
 
-    expect([month.value?.key, announcement.value]).toEqual(['2025-12', ''])
+    expect([period.value?.key, announcement.value]).toEqual(['2025-12', ''])
   })
 
   it('announces a committed selection once', () => {
@@ -52,41 +52,41 @@ describe('useMonthlyProfit', () => {
   })
 
   it('keeps the selected month when a refresh adds a month', () => {
-    const { model, month, select, spoken } = setup()
+    const { model, period, select, spoken } = setup()
 
     select('2025-11')
     model.value = build([...ROWS, createCalendarRow('2026-01-31', 60000, 180000)])
 
     expect([
-      month.value?.key,
-      model.value.months[model.value.months.length - 1].key,
+      period.value?.key,
+      model.value.periods[model.value.periods.length - 1].key,
       spoken,
     ]).toEqual(['2025-11', '2026-01', [NOVEMBER]])
   })
 
   it('falls back to the latest month when the selected one disappears', () => {
-    const { model, month, select } = setup()
+    const { model, period, select } = setup()
 
     select('2025-11')
     model.value = without('2025-11')
 
-    expect(month.value?.key).toBe('2025-12')
+    expect(period.value?.key).toBe('2025-12')
   })
 
   it('drops a preview of a month that disappears', () => {
-    const { model, month, preview, previewKey } = setup()
+    const { model, period, preview, previewKey } = setup()
 
     previewKey.value = '2025-07'
     model.value = without('2025-07')
 
-    expect([preview.value, month.value?.key]).toEqual([undefined, '2025-12'])
+    expect([preview.value, period.value?.key]).toEqual([undefined, '2025-12'])
   })
 
   it('ignores unknown months', () => {
-    const { month, select, announcement } = setup()
+    const { period, select, announcement } = setup()
 
     select('2024-02')
 
-    expect([month.value?.key, announcement.value]).toEqual(['2025-12', ''])
+    expect([period.value?.key, announcement.value]).toEqual(['2025-12', ''])
   })
 })

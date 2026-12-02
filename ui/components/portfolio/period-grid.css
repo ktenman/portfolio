@@ -1,0 +1,31 @@
+.axis-label {
+  color: var(--color-ink-soft);
+  white-space: nowrap;
+}
+
+.column-label {
+  grid-row: 1;
+  justify-self: center;
+  padding-bottom: 5px;
+}
+
+.total-label {
+  justify-self: end;
+}
+
+.year-label {
+  grid-column: 1;
+  align-self: center;
+  padding-right: 6px;
+}
+
+.year-total {
+  align-self: center;
+  justify-self: end;
+  padding-left: 12px;
+  white-space: nowrap;
+}
+
+.selectable {
+  cursor: pointer;
+}

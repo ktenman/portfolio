@@ -1,13 +1,14 @@
 <template>
   <div
-    v-if="model && month"
+    v-if="model && period"
     ref="card"
-    class="monthly-profit-calendar card-shell p-0 outline-none md:p-6"
+    class="card-shell p-0 outline-none md:p-6"
+    :class="`${interval}-profit-calendar`"
     tabindex="-1"
   >
     <alert-message v-if="error" variant="warning" class="m-3.5 md:mx-0 md:mt-0">
       <div ref="notice" class="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <span>Could not refresh the monthly history. Showing data as of {{ asOf }}.</span>
+        <span>Could not refresh the {{ interval }} history. Showing data as of {{ asOf }}.</span>
         <app-button size="sm" @click="emit('retry')">
           {{ refreshing ? 'Retrying…' : 'Try again' }}
         </app-button>
@@ -16,41 +17,48 @@
     <div class="calendar-body hidden md:flex">
       <div class="calendar-main">
         <div class="calendar-head">
-          <h2 class="calendar-heading">Monthly profit</h2>
+          <h2 class="calendar-heading">{{ heading }}</h2>
           <span class="calendar-span">{{ model.span }}</span>
         </div>
-        <monthly-profit-grid
+        <component
+          :is="GRIDS[interval]"
           :model="model"
           :years="years"
-          :selected="month.key"
+          :selected="period.key"
           :previewed="previewKey"
           @select="select"
           @preview="previewKey = $event"
         />
-        <daily-profit-legend :missing="hasMissingMonth(years)" :steps="MONTH_STEPS">
+        <daily-profit-legend :missing="hasMissingPeriod(years)" :steps="model.unit.steps">
           <div v-if="notes.length" class="year-notes mr-0.5 ml-auto grid gap-y-0.75 text-right">
             <p v-for="note in notes" :key="note" class="m-0">{{ note }}</p>
           </div>
         </daily-profit-legend>
       </div>
       <div class="calendar-side">
-        <monthly-profit-panel
+        <period-profit-panel
           class="calendar-day"
-          :month="preview ?? month"
-          :previous="moveMonth(model, month.key, -1)"
-          :next="moveMonth(model, month.key, 1)"
+          :period="preview ?? period"
+          :name="model.unit.name"
+          :previous="movePeriod(model, period.key, -1)"
+          :next="movePeriod(model, period.key, 1)"
           @select="select"
         />
-        <monthly-profit-figures class="calendar-period" :model="model" @select="select" />
+        <period-profit-figures class="calendar-period" :model="model" @select="select" />
       </div>
     </div>
-    <monthly-profit-compact class="md:hidden" :model="model" :years="years" />
+    <period-profit-compact class="md:hidden" :model="model" :years="years" :heading="heading" />
     <p class="sr-only" role="status">{{ announcement }}</p>
   </div>
   <alert-message v-else-if="model === null" variant="info" role="none">
-    {{ NOT_ENOUGH_HISTORY }}
+    {{ PERIOD_INTERVALS[interval].notEnough }}
   </alert-message>
-  <div v-else class="monthly-profit-calendar card-shell p-0 md:p-6" aria-hidden="true">
+  <div
+    v-else
+    class="card-shell p-0 md:p-6"
+    :class="`${interval}-profit-calendar`"
+    aria-hidden="true"
+  >
     <div class="calendar-body hidden md:flex">
       <div class="calendar-main skeleton min-h-75"></div>
       <div class="calendar-side">
@@ -66,44 +74,46 @@
 
 <script lang="ts" setup>
 import { computed, ref, toRef, watch } from 'vue'
-import { useMonthlyProfit } from '../../composables/use-monthly-profit'
-import {
-  moveMonth,
-  MONTH_STEPS,
-  NOT_ENOUGH_HISTORY,
-  type MonthlyProfit,
-} from '../../services/monthly-profit'
-import { hasMissingMonth, monthlyYears, yearNotes } from '../../services/monthly-profit-years'
+import { usePeriodSelection } from '../../composables/use-period-selection'
+import { PERIOD_INTERVALS, type PeriodInterval } from '../../composables/use-summary-interval'
+import { movePeriod, type PeriodProfit } from '../../services/period-profit'
+import { hasMissingPeriod, periodYears, yearNotes } from '../../services/period-profit-years'
 import { formatFullDate } from '../../utils/iso-dates'
 import AlertMessage from '../shared/alert-message.vue'
 import AppButton from '../shared/app-button.vue'
 import DailyProfitLegend from './daily-profit-legend.vue'
-import MonthlyProfitCompact from './monthly-profit-compact.vue'
-import MonthlyProfitFigures from './monthly-profit-figures.vue'
 import MonthlyProfitGrid from './monthly-profit-grid.vue'
-import MonthlyProfitPanel from './monthly-profit-panel.vue'
+import PeriodProfitCompact from './period-profit-compact.vue'
+import PeriodProfitFigures from './period-profit-figures.vue'
+import PeriodProfitPanel from './period-profit-panel.vue'
+import WeeklyProfitGrid from './weekly-profit-grid.vue'
 
 const props = defineProps<{
-  model: MonthlyProfit | null | undefined
+  interval: PeriodInterval
+  model: PeriodProfit | null | undefined
   error: Error | null
   refreshing: boolean
 }>()
 
 const emit = defineEmits<{ retry: [] }>()
 
-const { month, preview, previewKey, announcement, select } = useMonthlyProfit(
+const GRIDS = { weekly: WeeklyProfitGrid, monthly: MonthlyProfitGrid }
+
+const { period, preview, previewKey, announcement, select } = usePeriodSelection(
   toRef(() => props.model)
 )
 
 const card = ref<HTMLElement | null>(null)
 const notice = ref<HTMLElement | null>(null)
 
-const years = computed(() => (props.model ? monthlyYears(props.model) : []))
+const heading = computed(() => `${PERIOD_INTERVALS[props.interval].label} profit`)
+
+const years = computed(() => (props.model ? periodYears(props.model) : []))
 
 const notes = computed(() => yearNotes(years.value))
 
 const asOf = computed(() =>
-  props.model ? formatFullDate(props.model.months[props.model.months.length - 1].row.date) : ''
+  props.model ? formatFullDate(props.model.periods[props.model.periods.length - 1].row.date) : ''
 )
 
 watch(

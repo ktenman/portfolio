@@ -3,25 +3,17 @@ import type { PortfolioSummaryDto } from '../models/generated/domain-models'
 import { createCalendarRow as row } from '../tests/fixtures'
 import { formatCurrencyChange, formatPercentChange } from '../utils/formatters'
 import { addMonths, lastDayOfMonth } from '../utils/iso-dates'
-import {
-  buildMonthlyProfit,
-  formatMonthCell,
-  MONTH_FLAT_HINT,
-  MONTH_STEPS,
-  monthOn,
-  monthStepOf,
-  percentClass,
-  type ObservedMonth,
-} from './monthly-profit'
+import { buildMonthlyProfit, formatMonthCell, MONTH_STEPS } from './monthly-profit'
+import { flatHint, percentClass, periodOn, stepOf, type ObservedPeriod } from './period-profit'
 
 const TODAY = '2030-01-01'
 const TAIL = ' · closed at €100,000.00 · XIRR 20.69%'
 
 const build = (rows: PortfolioSummaryDto[]) => buildMonthlyProfit(rows, TODAY)!
 
-const february = (rows: PortfolioSummaryDto[]) => monthOn(build(rows), '2025-02')!
+const february = (rows: PortfolioSummaryDto[]) => periodOn(build(rows), '2025-02')!
 
-const shown = (month: ObservedMonth) => [
+const shown = (month: ObservedPeriod) => [
   formatCurrencyChange(month.change),
   formatPercentChange(month.percent!, 1),
   month.step,
@@ -108,7 +100,7 @@ describe('colour steps', () => {
       [-5, null],
     ]
 
-    expect(cases.map(([change, percent]) => monthStepOf(change, percent))).toEqual([
+    expect(cases.map(([change, percent]) => stepOf(change, percent, MONTH_STEPS))).toEqual([
       'flat',
       'gain-1',
       'gain-1',
@@ -127,19 +119,12 @@ describe('colour steps', () => {
   })
 
   it('starts each step at its threshold on both sides', () =>
-    expect(MONTH_STEPS.flatMap(step => [monthStepOf(1, step), monthStepOf(-1, -step)])).toEqual([
-      'gain-1',
-      'loss-1',
-      'gain-2',
-      'loss-2',
-      'gain-3',
-      'loss-3',
-      'gain-4',
-      'loss-4',
-    ]))
+    expect(
+      MONTH_STEPS.flatMap(step => [stepOf(1, step, MONTH_STEPS), stepOf(-1, -step, MONTH_STEPS)])
+    ).toEqual(['gain-1', 'loss-1', 'gain-2', 'loss-2', 'gain-3', 'loss-3', 'gain-4', 'loss-4']))
 
   it('hints that the flat step stays under the first threshold', () =>
-    expect(MONTH_FLAT_HINT).toBe('under ±0.3%'))
+    expect(flatHint(build([row('2025-01-31', 0), row('2025-02-01', 0)]).unit)).toBe('under ±0.3%'))
 })
 
 describe('grid cells', () => {
@@ -169,7 +154,7 @@ describe('ranks and statistics', () => {
   it('shares ranks on equal changes and lets the later month win', () => {
     const model = build(monthEnds([0, 100, 200, 250]))
 
-    expect([model.months.map(month => month.detail), model.best?.key]).toEqual([
+    expect([model.periods.map(month => month.detail), model.best?.key]).toEqual([
       [`Best of 3 months${TAIL}`, `Best of 3 months${TAIL}`, `3rd best of 3 months${TAIL}`],
       '2025-02',
     ])
@@ -179,7 +164,7 @@ describe('ranks and statistics', () => {
     const losses = build(monthEnds([0, -100, -200]))
     const zeros = build(monthEnds([0, 0, 0]))
 
-    expect([losses.best, zeros.best, zeros.worst, zeros.months.map(month => month.name)]).toEqual([
+    expect([losses.best, zeros.best, zeros.worst, zeros.periods.map(month => month.name)]).toEqual([
       null,
       null,
       null,
@@ -188,15 +173,15 @@ describe('ranks and statistics', () => {
   })
 
   it('uses singular units', () =>
-    expect(build(monthEnds([0, 100])).months[0].detail).toBe(`Best of 1 month${TAIL}`))
+    expect(build(monthEnds([0, 100])).periods[0].detail).toBe(`Best of 1 month${TAIL}`))
 
   it('averages unrounded differences over single months', () =>
-    expect(build(monthEnds([0, 0.004, 0.008, 0.02])).averageMonth).toBe(0.01))
+    expect(build(monthEnds([0, 0.004, 0.008, 0.02])).average).toBe(0.01))
 
   it('shows no average without single months', () => {
     const model = build([row('2025-01-15', 0), row('2025-03-31', 100)])
 
-    expect([model.averageMonth, model.excluded, model.best, model.worst]).toEqual([
+    expect([model.average, model.excluded, model.best, model.worst]).toEqual([
       null,
       '1 month not counted, covering more than one month',
       null,

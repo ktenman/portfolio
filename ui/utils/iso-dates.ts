@@ -46,6 +46,24 @@ export const lastDayOfMonth = (month: string): string => addDays(`${addMonths(mo
 
 export const mondayIndex = (date: string): number => (new Date(date).getUTCDay() + 6) % 7
 
+export const weekKey = (year: string | number, week: number): string =>
+  `${year}-W${String(week).padStart(2, '0')}`
+
+export const weekNumber = (key: string): number => Number(key.slice(6))
+
+export const isoWeekOf = (date: string): string => {
+  const thursday = addDays(date, 3 - mondayIndex(date))
+  const year = thursday.slice(0, 4)
+  return weekKey(year, Math.floor(daysBetween(`${year}-01-01`, thursday) / 7) + 1)
+}
+
+export const weeksInYear = (year: number): number => weekNumber(isoWeekOf(`${year}-12-28`))
+
+export const mondayOfWeek = (key: string): string => {
+  const fourth = `${key.slice(0, 4)}-01-04`
+  return addDays(fourth, 7 * (weekNumber(key) - 1) - mondayIndex(fourth))
+}
+
 export const monthName = (date: string): string => MONTHS[new Date(date).getUTCMonth()]
 
 export const formatDayMonth = (date: string): string =>

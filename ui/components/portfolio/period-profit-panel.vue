@@ -1,20 +1,20 @@
 <template>
-  <div class="month-panel">
-    <p class="month-label">{{ label }}</p>
-    <p class="month-change">
-      <span class="month-amount" :class="getGainLossClass(month.change)">
+  <div class="period-panel">
+    <p class="period-label">{{ label }}</p>
+    <p class="period-change">
+      <span class="period-amount" :class="getGainLossClass(period.change)">
         <span>{{ amount[0] }}</span>
-        <span class="month-cents">{{ amount[1] }}</span>
+        <span class="period-cents">{{ amount[1] }}</span>
       </span>
-      <span class="month-percent" :class="percentClass(month.percent)">
-        {{ formatMonthChange(month.percent) }}
+      <span class="period-percent" :class="percentClass(period.percent)">
+        {{ formatPeriodChange(period.percent) }}
       </span>
     </p>
-    <div class="month-texts">
-      <p class="month-detail">{{ month.detail }}</p>
-      <p v-if="month.note" class="month-note">{{ month.note }}</p>
+    <div class="period-texts">
+      <p class="period-detail">{{ period.detail }}</p>
+      <p v-if="period.note" class="period-note">{{ period.note }}</p>
     </div>
-    <div class="month-buttons">
+    <div class="period-buttons">
       <daily-profit-arrow
         v-for="button in buttons"
         :key="button.label"
@@ -30,12 +30,18 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { SEPARATOR } from '../../services/daily-profit-calendar'
-import { formatMonthChange, percentClass, type ObservedMonth } from '../../services/monthly-profit'
+import {
+  formatPeriodChange,
+  percentClass,
+  type ObservedPeriod,
+  type PeriodUnit,
+} from '../../services/period-profit'
 import { formatCurrencyChange, getGainLossClass, splitCents } from '../../utils/formatters'
 import DailyProfitArrow from './daily-profit-arrow.vue'
 
 const props = defineProps<{
-  month: ObservedMonth
+  period: ObservedPeriod
+  name: PeriodUnit['name']
   previous: string | null
   next: string | null
 }>()
@@ -43,16 +49,16 @@ const props = defineProps<{
 const emit = defineEmits<{ select: [key: string] }>()
 
 const label = computed(() =>
-  props.month.coverage
-    ? `${props.month.title}${SEPARATOR}${props.month.coverage}`
-    : props.month.title
+  props.period.coverage
+    ? `${props.period.title}${SEPARATOR}${props.period.coverage}`
+    : props.period.title
 )
 
-const amount = computed(() => splitCents(formatCurrencyChange(props.month.change)))
+const amount = computed(() => splitCents(formatCurrencyChange(props.period.change)))
 
 const buttons = computed(() => [
-  { label: 'Previous month', target: props.previous, direction: 'back' as const },
-  { label: 'Next month', target: props.next, direction: 'forward' as const },
+  { label: `Previous ${props.name}`, target: props.previous, direction: 'back' as const },
+  { label: `Next ${props.name}`, target: props.next, direction: 'forward' as const },
 ])
 
 const go = (target: string | null) => {
@@ -61,12 +67,12 @@ const go = (target: string | null) => {
 </script>
 
 <style scoped>
-.month-panel {
+.period-panel {
   position: relative;
   container-type: inline-size;
 }
 
-.month-label {
+.period-label {
   margin: 0;
   padding-right: calc(4rem - 8px);
   font-size: var(--text-label);
@@ -77,7 +83,7 @@ const go = (target: string | null) => {
   color: var(--color-ink-soft);
 }
 
-.month-change {
+.period-change {
   display: flex;
   align-items: baseline;
   gap: 12px;
@@ -88,33 +94,33 @@ const go = (target: string | null) => {
   line-height: 1.2;
 }
 
-.month-cents {
+.period-cents {
   font-size: 0.5em;
   font-weight: 500;
 }
 
-.month-percent {
+.period-percent {
   font-size: var(--text-control);
 }
 
-.month-texts {
+.period-texts {
   min-height: calc(2lh + 2px);
   margin-top: 6px;
   font-size: var(--text-2xs);
   color: var(--color-ink-soft);
 }
 
-.month-detail,
-.month-note {
+.period-detail,
+.period-note {
   margin: 0;
 }
 
-.month-note {
+.period-note {
   margin-top: 2px;
   color: var(--color-notice);
 }
 
-.month-buttons {
+.period-buttons {
   position: absolute;
   top: calc((1.35rem - 2rem) / 2);
   right: -8px;
@@ -122,24 +128,24 @@ const go = (target: string | null) => {
 }
 
 @media (max-width: 768px) {
-  .month-label {
+  .period-label {
     padding-right: calc(5.5rem - 14px);
   }
 
-  .month-buttons {
+  .period-buttons {
     top: calc((1.35rem - 2.75rem) / 2);
     right: -14px;
   }
 }
 
 @container (min-width: 580px) {
-  .month-texts {
+  .period-texts {
     display: flex;
     gap: 12px;
     min-height: 1lh;
   }
 
-  .month-note {
+  .period-note {
     margin-top: 0;
   }
 }
