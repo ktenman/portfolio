@@ -5,8 +5,9 @@ import {
   createMissingMonthRows,
   createMonthlyProfit,
 } from '../../tests/fixtures'
-import type { MonthlyProfit } from '../../services/monthly-profit'
-import { monthlyYears } from '../../services/monthly-profit-years'
+import { cellNamed, gridOf, pressKey, selections } from '../../tests/test-utils'
+import type { PeriodProfit } from '../../services/period-profit'
+import { periodYears } from '../../services/period-profit-years'
 import { addMonths, lastDayOfMonth } from '../../utils/iso-dates'
 import MonthlyProfitGrid from './monthly-profit-grid.vue'
 
@@ -20,24 +21,11 @@ const monthEnds = (first: string, count: number, skipped: string) =>
     '2030-01-01'
   )
 
-const mountGrid = (model: MonthlyProfit = createMonthlyProfit(), selected = '2025-12') =>
+const mountGrid = (model: PeriodProfit = createMonthlyProfit(), selected = '2025-12') =>
   mount(MonthlyProfitGrid, {
-    props: { model, years: monthlyYears(model), selected, previewed: null },
+    props: { model, years: periodYears(model), selected, previewed: null },
     attachTo: document.body,
   })
-
-type Wrapper = ReturnType<typeof mountGrid>
-
-const gridOf = (wrapper: Wrapper) => wrapper.find('[role="application"]')
-const cellNamed = (wrapper: Wrapper, name: string) => wrapper.find(`[aria-label^="${name}"]`)
-
-const pressKey = (wrapper: Wrapper, init: KeyboardEventInit) => {
-  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
-  gridOf(wrapper).element.dispatchEvent(event)
-  return event.defaultPrevented
-}
-
-const selections = (wrapper: Wrapper) => wrapper.emitted('select')?.map(([key]) => key)
 
 describe('MonthlyProfitGrid', () => {
   it('renders one row per year with month percentages and the year total', () => {

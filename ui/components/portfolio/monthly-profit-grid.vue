@@ -77,20 +77,16 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, useId } from 'vue'
+import { usePeriodGrid } from '../../composables/use-period-selection'
 import { STEP_CLASSES } from '../../services/daily-profit-calendar'
-import {
-  formatMonthCell,
-  moveMonth,
-  percentClass,
-  type MonthlyProfit,
-} from '../../services/monthly-profit'
-import type { MonthlyYear } from '../../services/monthly-profit-years'
+import { formatMonthCell } from '../../services/monthly-profit'
+import { percentClass, type PeriodProfit } from '../../services/period-profit'
+import type { PeriodYear } from '../../services/period-profit-years'
 import { MONTHS } from '../../utils/iso-dates'
 
 const props = defineProps<{
-  model: MonthlyProfit
-  years: MonthlyYear[]
+  model: PeriodProfit
+  years: PeriodYear[]
   selected: string
   previewed: string | null
 }>()
@@ -100,41 +96,16 @@ const emit = defineEmits<{ select: [key: string]; preview: [key: string | null] 
 const FIRST_MONTH_COLUMN = 2
 const TOTAL_COLUMN = 14
 const FIRST_YEAR_ROW = 2
-const KEY_STEPS = new Map([
-  ['ArrowLeft', -1],
-  ['ArrowRight', 1],
-  ['ArrowUp', 12],
-  ['ArrowDown', -12],
-])
 
-const grid = ref<HTMLElement | null>(null)
-const selectedId = useId()
+const { selectedId, currentOf, onClick, onEnter, onKeydown } = usePeriodGrid(props, emit)
 
 const placeOf = (row: number, index: number) => ({
   gridRow: row + FIRST_YEAR_ROW,
   gridColumn: index + FIRST_MONTH_COLUMN,
 })
-
-const currentOf = (key: string) =>
-  key === props.selected ? { id: selectedId, 'aria-current': 'true' as const } : {}
-
-const onClick = (key: string) => {
-  grid.value?.focus()
-  emit('select', key)
-}
-
-const onEnter = (key: string, event: PointerEvent) => {
-  if (event.pointerType !== 'touch') emit('preview', key)
-}
-
-const onKeydown = (event: KeyboardEvent) => {
-  const step = KEY_STEPS.get(event.key)
-  if (!step || event.altKey || event.ctrlKey || event.metaKey) return
-  event.preventDefault()
-  const key = moveMonth(props.model, props.selected, step)
-  if (key) emit('select', key)
-}
 </script>
+
+<style scoped src="./period-grid.css"></style>
 
 <style scoped>
 .calendar-grid {
@@ -156,42 +127,10 @@ const onKeydown = (event: KeyboardEvent) => {
   outline-offset: 4px;
 }
 
-.axis-label {
-  color: var(--color-ink-soft);
-  white-space: nowrap;
-}
-
-.column-label {
-  grid-row: 1;
-  justify-self: center;
-  padding-bottom: 5px;
-}
-
-.total-label {
-  justify-self: end;
-}
-
-.year-label {
-  grid-column: 1;
-  align-self: center;
-  padding-right: 6px;
-}
-
 .month-cell {
   display: grid;
   place-content: center;
   white-space: nowrap;
-}
-
-.year-total {
-  align-self: center;
-  justify-self: end;
-  padding-left: 12px;
-  white-space: nowrap;
-}
-
-.selectable {
-  cursor: pointer;
 }
 
 .selected,

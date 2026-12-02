@@ -4,7 +4,7 @@
       <button
         v-for="option in options"
         :key="option.value"
-        class="relative border border-hairline bg-surface-sunken px-2.75 py-1.25 text-label font-medium text-ink-soft transition-colors first:rounded-l-container last:-ml-px last:rounded-r-container hover:not-aria-pressed:bg-surface-hover hover:not-aria-pressed:text-ink focus-visible:z-2 aria-pressed:z-1 aria-pressed:border-brass aria-pressed:bg-brass-wash aria-pressed:text-brass-deep max-sm:flex-1 md-down:before:absolute md-down:before:inset-x-0 md-down:before:top-1/2 md-down:before:h-11 md-down:before:-translate-y-1/2"
+        class="relative border border-hairline bg-surface-sunken px-2.75 py-1.25 text-label font-medium text-ink-soft transition-colors first:rounded-l-container not-first:-ml-px last:rounded-r-container hover:not-aria-pressed:bg-surface-hover hover:not-aria-pressed:text-ink focus-visible:z-2 aria-pressed:z-1 aria-pressed:border-brass aria-pressed:bg-brass-wash aria-pressed:text-brass-deep max-sm:flex-1 md-down:before:absolute md-down:before:inset-x-0 md-down:before:top-1/2 md-down:before:h-11 md-down:before:-translate-y-1/2"
         :class="{
           'inline-flex items-center justify-center gap-1.5 max-md:size-11 max-md:flex-none max-md:p-0':
             option.icon,

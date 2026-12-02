@@ -10,10 +10,13 @@ import {
   formatMonth,
   formatMonthSpan,
   formatWeekdayDate,
+  isoWeekOf,
   lastDayOfMonth,
   mondayIndex,
+  mondayOfWeek,
   monthName,
   monthsBefore,
+  weeksInYear,
 } from './iso-dates'
 
 describe('addDays', () => {
@@ -110,7 +113,8 @@ describe('in a time zone west of UTC', () => {
       mondayIndex('2025-12-01'),
       monthName('2025-12-01'),
       monthsBefore('2026-01-01', 6),
-    ]).toEqual([31, 'Thu 1 Jan 2026', '1 Dec', 0, 'Dec', '2025-07-01'])
+      isoWeekOf('2026-01-05'),
+    ]).toEqual([31, 'Thu 1 Jan 2026', '1 Dec', 0, 'Dec', '2025-07-01', '2026-W02'])
   })
 
   it('formats months identically in a time zone behind UTC', async () => {
@@ -153,4 +157,65 @@ describe('month helpers', () => {
       formatMonthSpan('2025-06', '2025-12'),
       formatMonthSpan('2025-12', '2025-12'),
     ]).toEqual(['Jan 2020 – Oct 2026', 'Jun – Dec 2025', 'Dec 2025']))
+})
+
+describe('ISO weeks', () => {
+  it('puts late December days into the next year when their Thursday is there', () =>
+    expect(['2025-12-28', '2025-12-29', '2024-12-30', '2019-12-30'].map(isoWeekOf)).toEqual([
+      '2025-W52',
+      '2026-W01',
+      '2025-W01',
+      '2020-W01',
+    ]))
+
+  it('puts early January days into week 53 of the year before', () =>
+    expect(['2021-01-01', '2027-01-01', '2027-01-03', '2027-01-04'].map(isoWeekOf)).toEqual([
+      '2020-W53',
+      '2026-W53',
+      '2026-W53',
+      '2027-W01',
+    ]))
+
+  it('numbers the weeks inside a year', () =>
+    expect(
+      [
+        '2025-06-27',
+        '2026-01-05',
+        '2026-03-01',
+        '2026-11-23',
+        '2026-11-29',
+        '2026-12-01',
+        '2020-12-31',
+        '2026-12-28',
+      ].map(isoWeekOf)
+    ).toEqual([
+      '2025-W26',
+      '2026-W02',
+      '2026-W09',
+      '2026-W48',
+      '2026-W48',
+      '2026-W49',
+      '2020-W53',
+      '2026-W53',
+    ]))
+
+  it('gives 2020, 2026 and 2032 a week 53', () =>
+    expect([2019, 2020, 2021, 2024, 2025, 2026, 2027, 2032].map(weeksInYear)).toEqual([
+      52, 53, 52, 52, 52, 53, 52, 53,
+    ]))
+
+  it('finds the Monday of a week', () =>
+    expect(
+      ['2026-W01', '2026-W48', '2026-W49', '2026-W53', '2020-W53', '2025-W01', '2027-W01'].map(
+        mondayOfWeek
+      )
+    ).toEqual([
+      '2025-12-29',
+      '2026-11-23',
+      '2026-11-30',
+      '2026-12-28',
+      '2020-12-28',
+      '2024-12-30',
+      '2027-01-04',
+    ]))
 })

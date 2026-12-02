@@ -2,22 +2,37 @@
   <div>
     <div class="compact-head">
       <div class="compact-title">
-        <h2 class="compact-heading">Monthly profit</h2>
-        <span class="compact-counts">{{ model.upMonths }} up · {{ model.downMonths }} down</span>
+        <h2 class="compact-heading">{{ heading }}</h2>
+        <span class="compact-counts">{{ model.up }} up · {{ model.down }} down</span>
       </div>
       <p class="compact-span">{{ model.span }}</p>
       <div class="dot-grid" aria-hidden="true">
         <span />
         <span v-for="(letter, index) in LETTERS" :key="index" class="dot-letter">{{ letter }}</span>
         <span />
-        <template v-for="year in years" :key="year.year">
+        <template v-for="(year, row) in years" :key="year.year">
           <span class="dot-year">{{ year.year }}</span>
-          <template v-for="(slot, index) in year.slots" :key="index">
-            <daily-profit-cell
-              v-if="slot"
-              :variant="slot.kind === 'observed' ? slot.step : 'missing'"
-            />
-            <span v-else />
+          <template v-if="bands">
+            <template v-for="(weeks, index) in bands[row]" :key="index">
+              <span v-if="hasWeeks(weeks)" class="week-bands">
+                <span
+                  v-for="(week, position) in weeks"
+                  :key="position"
+                  class="week-band"
+                  :class="bandClass(week)"
+                />
+              </span>
+              <span v-else />
+            </template>
+          </template>
+          <template v-else>
+            <template v-for="(slot, index) in year.slots" :key="index">
+              <daily-profit-cell
+                v-if="slot"
+                :variant="slot.kind === 'observed' ? slot.step : 'missing'"
+              />
+              <span v-else />
+            </template>
           </template>
           <span class="dot-total" :class="percentClass(year.percent)">{{ year.text }}</span>
         </template>
@@ -33,14 +48,14 @@
     </div>
     <div class="compact-row">
       <div class="compact-flat">
-        <p class="compact-label">Flat months</p>
-        <p class="compact-sub">{{ MONTH_FLAT_HINT }}</p>
+        <p class="compact-label">Flat {{ model.unit.name }}s</p>
+        <p class="compact-sub">{{ flatHint(model.unit) }}</p>
       </div>
-      <span class="compact-value">{{ model.flatMonths }}</span>
+      <span class="compact-value">{{ model.flat }}</span>
     </div>
     <div class="compact-row">
-      <p class="compact-label">Average month</p>
-      <span class="compact-value" :class="getGainLossClass(model.averageMonth)">
+      <p class="compact-label">Average {{ model.unit.name }}</p>
+      <span class="compact-value" :class="getGainLossClass(model.average)">
         <template v-if="average">
           <span>{{ average[0] }}</span>
           <span class="compact-cents">{{ average[1] }}</span>
@@ -57,17 +72,17 @@
           {{ extreme.label }}
           <span class="sr-only">by euro profit</span>
           ·
-          {{ extreme.month.label }}
+          {{ extreme.period.label }}
         </p>
-        <p class="compact-sub">{{ extreme.month.closing }}</p>
+        <p class="compact-sub">{{ extreme.period.closing }}</p>
       </div>
       <div class="compact-change">
-        <span class="compact-amount" :class="getGainLossClass(extreme.month.change)">
+        <span class="compact-amount" :class="getGainLossClass(extreme.period.change)">
           <span>{{ extreme.amount[0] }}</span>
           <span class="compact-cents">{{ extreme.amount[1] }}</span>
         </span>
-        <span class="compact-percent" :class="percentClass(extreme.month.percent)">
-          {{ formatMonthChange(extreme.month.percent) }}
+        <span class="compact-percent" :class="percentClass(extreme.period.percent)">
+          {{ formatPeriodChange(extreme.period.percent) }}
         </span>
       </div>
     </div>
@@ -76,34 +91,49 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { STEP_CLASSES } from '../../services/daily-profit-calendar'
 import {
-  extremeMonths,
-  formatMonthChange,
-  MONTH_FLAT_HINT,
+  extremePeriods,
+  flatHint,
+  formatPeriodChange,
   percentClass,
-  type MonthlyProfit,
-} from '../../services/monthly-profit'
-import { yearNotes, type MonthlyYear } from '../../services/monthly-profit-years'
+  type PeriodProfit,
+} from '../../services/period-profit'
+import { yearNotes, type PeriodSlot, type PeriodYear } from '../../services/period-profit-years'
+import { weeksByMonth } from '../../services/weekly-profit'
 import { formatCurrencyChange, getGainLossClass, splitCents } from '../../utils/formatters'
 import { MONTHS } from '../../utils/iso-dates'
 import DailyProfitCell from './daily-profit-cell.vue'
 
-const props = defineProps<{ model: MonthlyProfit; years: MonthlyYear[] }>()
+const props = defineProps<{
+  model: PeriodProfit
+  years: PeriodYear[]
+  heading: string
+}>()
 
 const LETTERS = MONTHS.map(month => month[0])
+
+const hasWeeks = (weeks: PeriodSlot[]) => weeks.some(week => week !== null)
+
+const bandClass = (week: PeriodSlot) => {
+  if (!week) return ''
+  return week.kind === 'missing' ? 'missing' : STEP_CLASSES[week.step]
+}
+
+const bands = computed(() =>
+  props.model.unit.name === 'week' ? props.years.map(weeksByMonth) : null
+)
 
 const notes = computed(() => yearNotes(props.years))
 
 const average = computed(() =>
-  props.model.averageMonth === null
-    ? null
-    : splitCents(formatCurrencyChange(props.model.averageMonth))
+  props.model.average === null ? null : splitCents(formatCurrencyChange(props.model.average))
 )
 
 const extremes = computed(() =>
-  extremeMonths(props.model).map(extreme => ({
+  extremePeriods(props.model).map(extreme => ({
     ...extreme,
-    amount: splitCents(formatCurrencyChange(extreme.month.change)),
+    amount: splitCents(formatCurrencyChange(extreme.period.change)),
   }))
 )
 </script>
@@ -147,5 +177,18 @@ const extremes = computed(() =>
   justify-self: end;
   padding-left: 8px;
   white-space: nowrap;
+}
+
+.week-bands {
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  height: 26px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.week-band.missing {
+  border: 1px dashed var(--color-ink-faint);
 }
 </style>

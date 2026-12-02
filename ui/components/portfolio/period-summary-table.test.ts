@@ -1,17 +1,24 @@
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { nextTick } from 'vue'
 import type { PortfolioSummaryDto } from '../../models/generated/domain-models'
-import type { MonthlyProfit } from '../../services/monthly-profit'
-import { createCalendarRow as row, createMonthlyProfit } from '../../tests/fixtures'
+import type { PeriodProfit } from '../../services/period-profit'
+import {
+  createCalendarRow as row,
+  createMissingWeekProfit,
+  createMonthlyProfit,
+  createWeeklyProfit,
+} from '../../tests/fixtures'
 import SkeletonLoader from '../shared/skeleton-loader.vue'
-import MonthlySummaryTable from './monthly-summary-table.vue'
+import PeriodSummaryTable from './period-summary-table.vue'
 
 enableAutoUnmount(afterEach)
+afterEach(() => vi.unstubAllGlobals())
 
 const february = (rows: PortfolioSummaryDto[]) => createMonthlyProfit(rows, '2030-01-01')
 
-const mountTable = (model: MonthlyProfit | undefined) =>
-  mount(MonthlySummaryTable, { props: { model } })
+const mountTable = (model: PeriodProfit | undefined) =>
+  mount(PeriodSummaryTable, { props: { model } })
 
 type Wrapper = ReturnType<typeof mountTable>
 
@@ -24,18 +31,34 @@ const firstChange = (wrapper: Wrapper) =>
     .map(span => [span.text(), span.classes().filter(name => /^text-(gain|loss)$/.test(name))])
 
 const monthOrder = (wrapper: Wrapper) =>
-  cellsOf(wrapper, 'Month').map(cell => cell.find('.month-label').text())
+  cellsOf(wrapper, 'Month').map(cell => cell.find('.period-label').text())
 
 const header = (wrapper: Wrapper, label: string) =>
   wrapper.findAll('thead th').find(th => th.text().startsWith(label))!
 
-describe('MonthlySummaryTable', () => {
+const observeEnd = () => {
+  const end = { reach: () => {} }
+  vi.stubGlobal(
+    'IntersectionObserver',
+    vi.fn(function (notify: (entries: { isIntersecting: boolean }[]) => void) {
+      return {
+        observe: () => {
+          end.reach = () => notify([{ isIntersecting: true }])
+        },
+        disconnect: vi.fn(),
+      }
+    })
+  )
+  return end
+}
+
+describe('PeriodSummaryTable', () => {
   it('lists one row per month, newest first', () => {
     const wrapper = mountTable(createMonthlyProfit())
 
     expect([
       monthOrder(wrapper),
-      cellsOf(wrapper, 'Month')[6].find('.month-coverage').text(),
+      cellsOf(wrapper, 'Month')[6].find('.period-coverage').text(),
     ]).toEqual([
       ['Dec 2025', 'Nov 2025', 'Oct 2025', 'Sep 2025', 'Aug 2025', 'Jul 2025', 'Jun 2025'],
       'from 27 Jun',
@@ -154,4 +177,67 @@ describe('MonthlySummaryTable', () => {
       'Month Change',
       'Total Value',
     ]))
+
+  it('lists weeks under Week and Week Change', () => {
+    const wrapper = mountTable(createWeeklyProfit())
+    const first = cellsOf(wrapper, 'Week')[0]
+
+    expect([
+      wrapper.findAll('thead th').map(th => th.text().replace(/[▲▼]/g, '').trim()),
+      cellsOf(wrapper, 'Week').length,
+      ['.period-label', '.period-coverage', '.period-note'].map(name => first.find(name).text()),
+    ]).toEqual([
+      [
+        'Week',
+        'XIRR Annual Return',
+        'Earnings Per Day',
+        'Earnings Per Month',
+        'Unrealized Profit',
+        'Total Profit',
+        'Week Change',
+        'Total Value',
+      ],
+      28,
+      ['W01 2026', 'to 31 Dec 2025', 'No daily summary for 30 Dec'],
+    ])
+  })
+
+  it('shows the newest 30 weeks until the end of the table comes into view', () =>
+    expect(cellsOf(mountTable(createMissingWeekProfit()), 'Week').length).toBe(30))
+
+  it('shows 30 more weeks each time the end of the table comes into view', async () => {
+    const end = observeEnd()
+    const wrapper = mountTable(createMissingWeekProfit())
+    await nextTick()
+
+    end.reach()
+    await nextTick()
+
+    expect(cellsOf(wrapper, 'Week').length).toBe(60)
+  })
+
+  it('starts again from the newest 30 weeks after showing months', async () => {
+    const end = observeEnd()
+    const wrapper = mountTable(createMissingWeekProfit())
+    await nextTick()
+    end.reach()
+    await nextTick()
+
+    await wrapper.setProps({ model: createMonthlyProfit() })
+    await wrapper.setProps({ model: createMissingWeekProfit() })
+
+    expect(cellsOf(wrapper, 'Week').length).toBe(30)
+  })
+
+  it('keeps the weeks it shows when the weeks refresh', async () => {
+    const end = observeEnd()
+    const wrapper = mountTable(createMissingWeekProfit())
+    await nextTick()
+    end.reach()
+    await nextTick()
+
+    await wrapper.setProps({ model: createMissingWeekProfit() })
+
+    expect(cellsOf(wrapper, 'Week').length).toBe(60)
+  })
 })

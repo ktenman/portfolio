@@ -33,7 +33,7 @@ const MIN_INTRADAY_POINTS = 2
 export function usePortfolioSummaryQuery(
   selectedPlatforms?: Ref<string[]>,
   selectedRange?: Ref<TimeRange>,
-  isMonthly: Ref<boolean> = ref(false)
+  isFullHistory: Ref<boolean> = ref(false)
 ) {
   const queryClient = useQueryClient()
   const recalculationMessage = ref('')
@@ -78,7 +78,7 @@ export function usePortfolioSummaryQuery(
     activePlatforms,
     isAuthenticated,
     currentSummary,
-    isMonthly,
+    isFullHistory,
   })
 
   const {

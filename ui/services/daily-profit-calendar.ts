@@ -80,7 +80,6 @@ export interface DailyProfitCalendar {
 
 interface ExtremeDay {
   label: string
-  variant: ChangeStep
   day: CountedDay
 }
 
@@ -299,9 +298,9 @@ export const moveDay = (
 
 export const extremeDays = ({ best, worst }: DailyProfitCalendar): ExtremeDay[] =>
   [
-    { label: 'Best day', variant: 'gain-4' as const, day: best },
-    { label: 'Worst day', variant: 'loss-4' as const, day: worst },
-  ].flatMap(({ label, variant, day }) => (day ? [{ label, variant, day }] : []))
+    { label: 'Best day', day: best },
+    { label: 'Worst day', day: worst },
+  ].flatMap(({ label, day }) => (day ? [{ label, day }] : []))
 
 export const lacksDayBeforeLatest = (summaries: PortfolioSummaryDto[]): boolean => {
   const dates = sortSummariesByDateAsc(summaries).map(summary => summary.date)

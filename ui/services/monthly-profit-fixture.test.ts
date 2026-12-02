@@ -2,17 +2,17 @@ import { describe, it, expect } from 'vitest'
 import { createMonthlyProfit } from '../tests/fixtures'
 import { TODAY_SUMMARY } from '../tests/visual/summary-fixture'
 import { formatCurrencyChange, formatPercentChange } from '../utils/formatters'
-import { extremeMonths, monthOn, moveMonth } from './monthly-profit'
-import { hasMissingMonth, monthlyYears } from './monthly-profit-years'
+import { extremePeriods, movePeriod, periodOn } from './period-profit'
+import { hasMissingPeriod, periodYears } from './period-profit-years'
 
 describe('monthly profit of the visual fixture', () => {
   const model = createMonthlyProfit()
-  const december = monthOn(model, '2025-12')!
-  const years = monthlyYears(model)
+  const december = periodOn(model, '2025-12')!
+  const years = periodYears(model)
 
   it('builds the seven reference months', () =>
     expect(
-      model.months.map(m => [
+      model.periods.map(m => [
         m.label,
         m.coverage,
         formatCurrencyChange(m.change),
@@ -29,13 +29,13 @@ describe('monthly profit of the visual fixture', () => {
     ]))
 
   it('counts 7 up, 0 down and 0 flat months averaging +€6,334.83', () =>
-    expect([
-      model.upMonths,
-      model.downMonths,
-      model.flatMonths,
-      model.averageMonth,
-      model.excluded,
-    ]).toEqual([7, 0, 0, 6334.83, '']))
+    expect([model.up, model.down, model.flat, model.average, model.excluded]).toEqual([
+      7,
+      0,
+      0,
+      6334.83,
+      '',
+    ]))
 
   it('ranks December 3rd best and closes it at €178,204.06 with XIRR 21.18%', () =>
     expect([december.name, december.detail]).toEqual([
@@ -49,18 +49,21 @@ describe('monthly profit of the visual fixture', () => {
   it('keeps the closing snapshot unchanged', () => expect(december.row).toBe(TODAY_SUMMARY))
 
   it('offers November as best and no worst month', () =>
-    expect(extremeMonths(model).map(e => [e.label, e.month.key])).toEqual([
+    expect(extremePeriods(model).map(e => [e.label, e.period.key])).toEqual([
       ['Best month', '2025-11'],
     ]))
 
   it('stops the arrows at June and December', () =>
-    expect([moveMonth(model, '2025-06', -1), moveMonth(model, '2025-12', 1)]).toEqual([null, null]))
+    expect([movePeriod(model, '2025-06', -1), movePeriod(model, '2025-12', 1)]).toEqual([
+      null,
+      null,
+    ]))
 
   it('spans Jun – Dec 2025', () => expect(model.span).toBe('Jun – Dec 2025'))
 
   it('totals 2025 at +€44,343.78 and +37.6% from 27 Jun', () =>
-    expect(years.map(year => [year.year, year.text, year.coverage, year.name])).toEqual([
-      ['2025', '37.6%', 'from 27 Jun', '2025, from 27 Jun, +€44,343.78, +37.6%'],
+    expect(years.map(year => [year.year, year.text, year.name])).toEqual([
+      ['2025', '37.6%', '2025, from 27 Jun, +€44,343.78, +37.6%'],
     ]))
 
   it('places June to December in their calendar slots', () =>
@@ -79,5 +82,5 @@ describe('monthly profit of the visual fixture', () => {
       '2025-12',
     ]))
 
-  it('has no missing month', () => expect(hasMissingMonth(years)).toBe(false))
+  it('has no missing month', () => expect(hasMissingPeriod(years)).toBe(false))
 })

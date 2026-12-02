@@ -102,16 +102,17 @@
         @select="choose"
       />
 
-      <template v-if="view === 'monthly'">
-        <monthly-profit-calendar
-          :key="selectedPlatforms.join()"
-          :model="monthly"
+      <template v-if="view === 'monthly' || view === 'weekly'">
+        <period-profit-calendar
+          :key="`${view} ${selectedPlatforms.join()}`"
+          :interval="view"
+          :model="period"
           :error="historyError"
           :refreshing="isFetchingHistory"
           class="mb-2 md:mb-10"
           @retry="retryHistory"
         />
-        <monthly-summary-table v-if="monthly !== null" :model="monthly" />
+        <period-summary-table v-if="period !== null" :model="period" />
       </template>
 
       <div v-else class="relative" :aria-busy="view === 'pending' || undefined">
@@ -125,10 +126,10 @@
           @load-history="loadCalendarHistory"
         />
         <daily-summary-table :summaries="reversedSummaries" :inert="view === 'pending'" />
-        <loading-veil v-if="view === 'pending'" delayed message="Loading months" />
+        <loading-veil v-if="view === 'pending'" delayed :message="loading" />
       </div>
 
-      <div v-if="isFetching && !isMonthly" class="mt-4 text-center">
+      <div v-if="isFetching && !isFullHistory" class="mt-4 text-center">
         <skeleton-loader type="text" :lines="2" />
       </div>
     </template>
@@ -155,7 +156,7 @@ import { useAuthState } from '../composables/use-auth-state'
 import { formatDateToString } from '../composables/use-quick-dates'
 import { useNumberTransition } from '../composables/use-number-transition'
 import {
-  type SummaryInterval,
+  INTERVAL_OPTIONS,
   useStoredInterval,
   useSummaryInterval,
 } from '../composables/use-summary-interval'
@@ -166,8 +167,8 @@ import ChartModeToggle from './portfolio/chart-mode-toggle.vue'
 import RangeChangeHeader from './portfolio/range-change-header.vue'
 import DailyProfitCalendar from './portfolio/daily-profit-calendar.vue'
 import DailySummaryTable from './portfolio/daily-summary-table.vue'
-import MonthlyProfitCalendar from './portfolio/monthly-profit-calendar.vue'
-import MonthlySummaryTable from './portfolio/monthly-summary-table.vue'
+import PeriodProfitCalendar from './portfolio/period-profit-calendar.vue'
+import PeriodSummaryTable from './portfolio/period-summary-table.vue'
 import SegmentedSwitch from './shared/segmented-switch.vue'
 import SkeletonLoader from './shared/skeleton-loader.vue'
 import LoadingSpinner from './shared/loading-spinner.vue'
@@ -177,14 +178,10 @@ import FilterToggle from './shared/filter-toggle.vue'
 import AlertMessage from './shared/alert-message.vue'
 import { transactionsService } from '../services/api'
 import { buildMonthlyProfit } from '../services/monthly-profit'
+import { buildWeeklyProfit } from '../services/weekly-profit'
 import { STORAGE_KEYS } from '../constants'
 import { REFETCH_INTERVALS } from '../constants/api'
 import { formatCurrencyWithSymbol, formatDate, splitCents } from '../utils/formatters'
-
-const INTERVAL_OPTIONS: { value: SummaryInterval; label: string }[] = [
-  { value: 'daily', label: 'Daily' },
-  { value: 'monthly', label: 'Monthly' },
-]
 
 const PortfolioChart = defineAsyncComponent({
   loader: () => import('./portfolio/portfolio-chart.vue'),
@@ -220,7 +217,7 @@ const filtersOpen = useLocalStorage(STORAGE_KEYS.SUMMARY_FILTERS_OPEN, true)
 const selectedRange = useChartRange()
 
 const interval = useStoredInterval()
-const isMonthly = computed(() => interval.value === 'monthly')
+const isFullHistory = computed(() => interval.value !== 'daily')
 
 const {
   summaries,
@@ -239,7 +236,7 @@ const {
   error,
   rangeError,
   calendarError,
-  monthlyRows,
+  historyRows,
   historyError,
   isFetchingHistory,
   retryHistory,
@@ -247,7 +244,7 @@ const {
   recalculate,
   fetchSummaries,
   hasMoreData,
-} = usePortfolioSummaryQuery(selectedPlatforms, selectedRange, isMonthly)
+} = usePortfolioSummaryQuery(selectedPlatforms, selectedRange, isFullHistory)
 
 const {
   period: chartPeriod,
@@ -323,10 +320,12 @@ const staleAsOf = computed(() => {
   return formatDate(date)
 })
 
-const monthly = computed(() => monthlyRows.value && buildMonthlyProfit(monthlyRows.value, today()))
+const monthly = computed(() => historyRows.value && buildMonthlyProfit(historyRows.value, today()))
+const weekly = computed(() => historyRows.value && buildWeeklyProfit(historyRows.value, today()))
+const period = computed(() => (interval.value === 'weekly' ? weekly.value : monthly.value))
 
-const { view, announcement, choose } = useSummaryInterval(interval, {
-  model: monthly,
+const { view, announcement, choose, loading } = useSummaryInterval(interval, {
+  model: period,
   error: historyError,
   platforms: selectedPlatforms,
 })
@@ -337,7 +336,7 @@ useInfiniteScroll(
     if (isFetching.value) return
     await fetchSummaries()
   },
-  { distance: 100, canLoadMore: () => !isMonthly.value && !!hasMoreData?.value }
+  { distance: 100, canLoadMore: () => !isFullHistory.value && !!hasMoreData?.value }
 )
 
 const handleRecalculate = async () => {

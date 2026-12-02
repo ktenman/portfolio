@@ -34,12 +34,12 @@ const emit = defineEmits<{ earlier: []; later: [] }>()
 .period {
   display: flex;
   align-items: center;
-  gap: 8px;
   margin-block: -1rem;
 }
 
 .period-dates {
-  min-width: 12.5rem;
+  order: 1;
+  margin-left: 8px;
   font-size: var(--text-base);
   font-weight: 500;
   text-align: center;
@@ -49,12 +49,12 @@ const emit = defineEmits<{ earlier: []; later: [] }>()
 @media (max-width: 767.98px) {
   .period {
     justify-content: space-between;
-    gap: 0;
     margin-block: 0;
   }
 
   .period-dates {
-    min-width: 0;
+    order: 0;
+    margin-left: 0;
     white-space: normal;
     text-wrap: balance;
   }

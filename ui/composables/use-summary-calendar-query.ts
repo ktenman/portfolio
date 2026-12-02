@@ -16,7 +16,7 @@ interface SummaryCalendarOptions {
   activePlatforms: Readonly<Ref<string[] | undefined>>
   isAuthenticated: Readonly<Ref<boolean>>
   currentSummary: Readonly<Ref<PortfolioSummaryDto | undefined>>
-  isMonthly: Readonly<Ref<boolean>>
+  isFullHistory: Readonly<Ref<boolean>>
 }
 
 export function useSummaryCalendarQuery({
@@ -24,7 +24,7 @@ export function useSummaryCalendarQuery({
   activePlatforms,
   isAuthenticated,
   currentSummary,
-  isMonthly,
+  isFullHistory,
 }: SummaryCalendarOptions) {
   const calendarRefetchInterval = ref<number | false>(false)
 
@@ -76,7 +76,9 @@ export function useSummaryCalendarQuery({
   } = useQuery({
     queryKey: ['portfolio-summary', 'daily-calendar-history', platformsKey],
     queryFn: () => portfolioSummaryService.getSeries(TimeRange.MAX, activePlatforms.value),
-    enabled: computed(() => isAuthenticated.value && (isHistoryRequested.value || isMonthly.value)),
+    enabled: computed(
+      () => isAuthenticated.value && (isHistoryRequested.value || isFullHistory.value)
+    ),
     staleTime: Infinity,
     retry: 1,
     refetchOnWindowFocus: false,
@@ -105,7 +107,7 @@ export function useSummaryCalendarQuery({
     isHistoryRequested.value = true
   }
 
-  const monthlyRows = computed(
+  const historyRows = computed(
     () =>
       calendarHistoryRows.value &&
       mergeSummariesByDate(calendarHistoryRows.value, mergedCalendarRows.value)
@@ -129,7 +131,7 @@ export function useSummaryCalendarQuery({
     calendarHistory,
     loadCalendarHistory,
     calendarError,
-    monthlyRows,
+    historyRows,
     historyError: calendarHistoryError,
     isFetchingHistory,
     retryHistory: () => refetchHistory({ cancelRefetch: false }),

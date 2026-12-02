@@ -51,17 +51,14 @@ describe('DailyProfitFigures', () => {
     ])
   })
 
-  it('should offer the best and the worst day with a swatch, a label and the amount and date beneath', () => {
+  it('should offer the best and the worst day with a label and the amount and date beneath', () => {
     const wrapper = createWrapper()
 
     expect(buttonTexts(wrapper)).toEqual([
       ['Best day', '+€700.00', '9 Dec'],
       ['Worst day', '−€600.00', '3 Dec'],
     ])
-    expect(wrapper.findAllComponents(DailyProfitCell).map(cell => cell.props('variant'))).toEqual([
-      'gain-4',
-      'loss-4',
-    ])
+    expect(wrapper.findAllComponents(DailyProfitCell)).toEqual([])
     expect(
       wrapper.findAll('button .text-gain, button .text-loss').map(amount => amount.text())
     ).toEqual(['+€700.00', '−€600.00'])

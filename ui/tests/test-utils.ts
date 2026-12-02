@@ -48,3 +48,16 @@ export function renderWithProviders(
 
   return Object.assign(wrapper, { queryClient })
 }
+
+export const gridOf = (wrapper: VueWrapper) => wrapper.find('[role="application"]')
+
+export const cellNamed = (wrapper: VueWrapper, name: string) =>
+  wrapper.find(`[aria-label^="${name}"]`)
+
+export const pressKey = (wrapper: VueWrapper, init: KeyboardEventInit) => {
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+  gridOf(wrapper).element.dispatchEvent(event)
+  return event.defaultPrevented
+}
+
+export const selections = (wrapper: VueWrapper) => wrapper.emitted('select')?.map(([key]) => key)

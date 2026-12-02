@@ -24,11 +24,11 @@ const SIX_MONTHS = [row('2025-11-29', 10), row('2025-12-01', 30)]
 
 const history = vi.fn<(range: string, platforms?: string[]) => Promise<PortfolioSummaryDto[]>>()
 
-const setupQuery = (platforms: Ref<string[]>, isMonthly: Ref<boolean>) => {
+const setupQuery = (platforms: Ref<string[]>, isFullHistory: Ref<boolean>) => {
   let queryResult: ReturnType<typeof usePortfolioSummaryQuery> | null = null
   const wrapper = renderWithProviders({
     setup() {
-      queryResult = usePortfolioSummaryQuery(platforms, undefined, isMonthly)
+      queryResult = usePortfolioSummaryQuery(platforms, undefined, isFullHistory)
       return {}
     },
     template: '<div></div>',
@@ -96,11 +96,11 @@ describe('usePortfolioSummaryQuery monthly rows', () => {
   })
 
   it('requests MAX history once when Monthly is on', async () => {
-    const isMonthly = ref(false)
-    const { queryResult } = setupQuery(ref(['LHV']), isMonthly)
+    const isFullHistory = ref(false)
+    const { queryResult } = setupQuery(ref(['LHV']), isFullHistory)
     await flushPromises()
 
-    isMonthly.value = true
+    isFullHistory.value = true
     await flushPromises()
 
     expect([history.mock.calls.length, queryResult.historyError.value]).toEqual([1, null])
@@ -111,7 +111,7 @@ describe('usePortfolioSummaryQuery monthly rows', () => {
     const { queryResult } = setupQuery(ref(['LHV']), ref(true))
     await flushPromises()
 
-    expect([queryResult.historyError.value, queryResult.monthlyRows.value]).toEqual([
+    expect([queryResult.historyError.value, queryResult.historyRows.value]).toEqual([
       null,
       undefined,
     ])
@@ -121,7 +121,7 @@ describe('usePortfolioSummaryQuery monthly rows', () => {
     const { queryResult } = setupQuery(ref(['LHV']), ref(true))
     await flushPromises()
 
-    const rows = queryResult.monthlyRows.value
+    const rows = queryResult.historyRows.value
     expect([datesOf(rows), rows?.map(summary => summary.totalProfit)]).toEqual([
       ['2025-11-29', '2025-11-30', '2025-12-01', '2025-12-02'],
       [10, 2, 30, 40],
@@ -133,7 +133,7 @@ describe('usePortfolioSummaryQuery monthly rows', () => {
 
     expect([
       queryResult.historyError.value?.message,
-      queryResult.monthlyRows.value,
+      queryResult.historyRows.value,
       history.mock.calls.length,
     ]).toEqual(['down', undefined, 2])
   })
@@ -156,7 +156,7 @@ describe('usePortfolioSummaryQuery monthly rows', () => {
 
     expect([
       queryResult.historyError.value?.message,
-      datesOf(queryResult.monthlyRows.value),
+      datesOf(queryResult.historyRows.value),
     ]).toEqual(['down', ['2025-11-29', '2025-11-30', '2025-12-01', '2025-12-02']])
   })
 
@@ -173,14 +173,14 @@ describe('usePortfolioSummaryQuery monthly rows', () => {
   })
 
   it('refetches MAX history on recalculation only while Monthly is on', async () => {
-    const isMonthly = ref(true)
-    const { queryClient } = setupQuery(ref(['LHV']), isMonthly)
+    const isFullHistory = ref(true)
+    const { queryClient } = setupQuery(ref(['LHV']), isFullHistory)
     await flushPromises()
     await queryClient.invalidateQueries({ queryKey: ['portfolio-summary'] })
     await flushPromises()
     const whileMonthly = history.mock.calls.length
 
-    isMonthly.value = false
+    isFullHistory.value = false
     await flushPromises()
     await queryClient.invalidateQueries({ queryKey: ['portfolio-summary'] })
     await flushPromises()
@@ -189,13 +189,13 @@ describe('usePortfolioSummaryQuery monthly rows', () => {
   })
 
   it('reuses cached MAX history when Monthly is turned on again', async () => {
-    const isMonthly = ref(true)
-    setupQuery(ref(['LHV']), isMonthly)
+    const isFullHistory = ref(true)
+    setupQuery(ref(['LHV']), isFullHistory)
     await flushPromises()
 
-    isMonthly.value = false
+    isFullHistory.value = false
     await flushPromises()
-    isMonthly.value = true
+    isFullHistory.value = true
     await flushPromises()
 
     expect(history).toHaveBeenCalledTimes(1)
@@ -210,14 +210,14 @@ describe('usePortfolioSummaryQuery monthly rows', () => {
     await flushPromises()
     platforms.value = ['IBKR']
     await flushPromises()
-    const pending = queryResult.monthlyRows.value
+    const pending = queryResult.historyRows.value
 
     ibkr.resolve([row('2025-11-30', 7)])
     await flushPromises()
     lhv.resolve(MAX_ROWS)
     await flushPromises()
 
-    expect([pending, datesOf(queryResult.monthlyRows.value), history.mock.calls]).toEqual([
+    expect([pending, datesOf(queryResult.historyRows.value), history.mock.calls]).toEqual([
       undefined,
       ['2025-11-29', '2025-11-30', '2025-12-01', '2025-12-02'],
       [
