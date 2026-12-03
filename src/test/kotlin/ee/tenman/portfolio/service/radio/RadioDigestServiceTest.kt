@@ -485,8 +485,8 @@ class RadioDigestServiceTest {
     stub(first.name)
     stub(second.name)
     every { archive.recordings() } returns listOf(second, first)
-    every { archive.transcript(KESKPAEVATUND) } returns listOf(TranscriptLine(0.0, 5.0, "Sõda on lähedal.", emptyList()))
-    every { archive.transcript(SAMOST) } returns listOf(TranscriptLine(0.0, 5.0, "Valimised tulevad.", emptyList()))
+    every { archive.transcript(KESKPAEVATUND) } returns listOf(TranscriptLine(0.0, 180.0, "Sõda on lähedal.", emptyList()))
+    every { archive.transcript(SAMOST) } returns listOf(TranscriptLine(0.0, 180.0, "Valimised tulevad.", emptyList()))
     every { model.judge(any(), any(), any()) } returns Judgement(listOf(story("Rünnakud Ust-Lugas", "r1", 5), story("Valimised", "r2", 4)))
     every { model.clip(any(), any()) } returns null
   }

@@ -91,10 +91,21 @@ class RadioDigestTest {
   }
 
   @Test
-  fun `should fall back to the first three minutes when the answer is outside the bounds`() {
+  fun `should fall back to the lines that end within three minutes when the answer is outside the bounds`() {
     val lines = (0..19).map { line(1000.0 + it * 30, 1000.0 + it * 30 + 28) }
-    val answers = listOf(null, ClipAnswer(2, 2), ClipAnswer(1, 12), ClipAnswer(3, 21), ClipAnswer(5, 3))
-    expect(answers.map { clipped(it, lines, row(1000.0, 1600.0), FULL) }).toEqual(List(5) { 1000.0 to 1180.0 })
+    val answers = listOf(null, ClipAnswer(2, 2), ClipAnswer(3, 21), ClipAnswer(5, 3))
+    expect(answers.map { clipped(it, lines, row(1000.0, 1600.0), FULL) }).toEqual(List(4) { 1000.0 to 1178.0 })
+  }
+
+  @Test
+  fun `should end a pick longer than four minutes at its last line within them`() {
+    val lines = (0..19).map { line(1000.0 + it * 30, 1000.0 + it * 30 + 28) }
+    expect(clipped(ClipAnswer(4, 20), lines, row(1000.0, 1600.0), FULL)).toEqual(1090.0 to 1328.0)
+  }
+
+  @Test
+  fun `should fall back to three minutes when no line ends within them`() {
+    expect(clipped(null, listOf(line(1000.0, 1300.0)), row(1000.0, 1600.0), FULL)).toEqual(1000.0 to 1180.0)
   }
 
   @Test

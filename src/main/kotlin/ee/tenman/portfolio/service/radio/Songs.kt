@@ -11,6 +11,7 @@ private const val SEED = 2.0
 private const val BRIDGE = 3.0
 private const val QUIET = 15.0
 private const val WORD = 2.0
+private const val REACH = 8.0
 private const val SONG = 10.0
 private const val SLIVER = 3.0
 
@@ -26,7 +27,7 @@ data class Sounds(
 
 data class Heard(
   val frames: List<SoundFrame>,
-  val words: List<TranscriptWord>,
+  val lines: List<TranscriptLine>,
 )
 
 fun readSounds(directory: Path): List<SoundFrame> = read<Sounds>(directory.resolve(SOUNDS_FILE))?.frames.orEmpty()
@@ -34,13 +35,16 @@ fun readSounds(directory: Path): List<SoundFrame> = read<Sounds>(directory.resol
 fun songs(
   frames: List<SoundFrame>,
   keep: List<Pair<Double, Double>>,
-  words: List<TranscriptWord>,
+  lines: List<TranscriptLine>,
 ): List<Pair<Double, Double>> {
-  val spoken = words.filter { word -> word.end - word.start <= WORD }
+  val said = lines.map { line -> line.words.filter { word -> word.end - word.start <= WORD } }.filter { it.isNotEmpty() }
+  val spoken = said.flatten()
+  val sentences = said.map { sentence -> sentence.minOf { it.start } to sentence.maxOf { it.end } }
+  val words = spoken.map { it.start to it.end }
   val sung =
     bridged(runs(frames).filter { length(it) >= SEED }, frames.filter { it.speech >= SPEECH }.map { it.at })
       .filter { length(it) >= SONG }
-      .map { unsplit(it, spoken) }
+      .map { unsplit(unsplit(it, sentences), words) }
   return merged(sung + jingles(frames.sortedBy { it.at }, spoken))
     .flatMap { song -> keep.map { maxOf(song.first, it.first) to minOf(song.second, it.second) } }
     .filter { it.second - it.first >= SLIVER }
@@ -117,9 +121,9 @@ private fun joined(
 
 private fun unsplit(
   song: Pair<Double, Double>,
-  words: List<TranscriptWord>,
+  spans: List<Pair<Double, Double>>,
 ): Pair<Double, Double> {
-  val start = words.filter { it.start < song.first && it.end > song.first }.maxOfOrNull { it.end } ?: song.first
-  val end = words.filter { it.start < song.second && it.end > song.second }.minOfOrNull { it.start } ?: song.second
-  return start to end
+  val start = spans.filter { it.first < song.first && it.second - song.first in 0.0..REACH }.maxOfOrNull { it.second }
+  val end = spans.filter { it.second > song.second && song.second - it.first in 0.0..REACH }.minOfOrNull { it.first }
+  return (start ?: song.first) to (end ?: song.second)
 }
