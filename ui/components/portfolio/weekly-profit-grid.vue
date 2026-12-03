@@ -121,8 +121,8 @@ const tileOf = (row: number, month: number, weeks: number) => ({
   display: grid;
   grid-template-columns: auto repeat(12, minmax(0, 1fr)) auto;
   grid-template-rows: auto;
-  grid-auto-rows: 40px;
-  gap: 3px;
+  grid-auto-rows: 46px;
+  gap: 8px;
   margin-inline: 2px;
   border-radius: var(--radius-control);
   outline: none;
@@ -138,24 +138,28 @@ const tileOf = (row: number, month: number, weeks: number) => ({
 
 .month-weeks {
   display: grid;
-  gap: 2px;
+  gap: 1px;
+  justify-self: center;
+  width: min(100%, 36px);
 }
 
 .month-weeks > :first-child {
-  border-top-left-radius: var(--radius-control);
-  border-top-right-radius: var(--radius-control);
+  border-top-left-radius: var(--radius-container);
+  border-top-right-radius: var(--radius-container);
 }
 
 .month-weeks > :last-child {
-  border-bottom-right-radius: var(--radius-control);
-  border-bottom-left-radius: var(--radius-control);
+  border-bottom-right-radius: var(--radius-container);
+  border-bottom-left-radius: var(--radius-container);
 }
 
 .selected {
+  position: relative;
   outline: 2px solid var(--color-brass-deep);
 }
 
 .previewed {
+  position: relative;
   outline: 1.5px solid var(--color-ink-faint);
 }
 </style>
