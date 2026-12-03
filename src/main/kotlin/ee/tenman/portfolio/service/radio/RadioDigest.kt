@@ -109,11 +109,17 @@ fun clipped(
   val spans = audible.map { it.start to it.end }
   val start = episodeSeconds(row.start, spans)
   val end = episodeSeconds(row.end, spans)
-  val fallback = start to minOf(start + FALLBACK_SECONDS, end)
+  val ends = lines.map { episodeSeconds(it.end, spans) }
+  val fallback = start to ended(ends, minOf(start + FALLBACK_SECONDS, end))
   val picked = answer?.let { picked(it, lines, spans) } ?: return fallback
-  val (first, last) = picked.first to minOf(picked.second, end)
+  val (first, last) = picked.first to minOf(picked.second, end, ended(ends, picked.first + CLIP_SECONDS.endInclusive))
   return if (first >= start && last - first in CLIP_SECONDS) first to last else fallback
 }
+
+private fun ended(
+  ends: List<Double>,
+  limit: Double,
+): Double = ends.filter { it <= limit }.maxOrNull() ?: limit
 
 private fun picked(
   answer: ClipAnswer,
