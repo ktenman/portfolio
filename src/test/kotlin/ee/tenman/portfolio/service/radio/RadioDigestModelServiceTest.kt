@@ -1,5 +1,6 @@
 package ee.tenman.portfolio.service.radio
 
+import ch.tutteli.atrium.api.fluent.en_GB.toEndWith
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.configuration.JsonMapperFactory
@@ -9,6 +10,7 @@ import ee.tenman.portfolio.domain.Station
 import ee.tenman.portfolio.openrouter.OpenRouterClient
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
@@ -90,11 +92,44 @@ class RadioDigestModelServiceTest {
       client.complete(
         AiPurpose.RADIO_DIGEST,
         AiModel.GEMINI_4_CARBON,
-        match { "1.5 to 4 minutes" in it },
-        "Ust-Luga\nSõda jõudis lähedale.\n\n1 | 0:00 | Sõda on lähedal.\n2 | 0:30 | Öeldi nii.",
+        match { "1.5 to 3.5 minutes" in it },
+        "Ust-Luga\nSõda jõudis lähedale.\nImportance: 5 of 5\n\n1 | 0:00 | 2 | Sõda on lähedal.\n2 | 0:30 | 2 | Öeldi nii.",
         match { it["required"] == listOf("first", "last") },
       )
     }
+  }
+
+  @Test
+  fun `should tell each line the furthest line a clip starting on it may end on`() {
+    val lines =
+      listOf(
+        TranscriptLine(600.0, 620.0, "Sõda on lähedal.", emptyList()),
+        TranscriptLine(630.5, 650.0, "Öeldi nii.", emptyList()),
+        TranscriptLine(700.0, 910.0, "Ust-Luga põleb.", emptyList()),
+      )
+    expect(asked(STORY.copy(importance = 4), lines))
+      .toEndWith("1 | 0:00 | 2 | Sõda on lähedal.\n2 | 0:30 | 3 | Öeldi nii.\n3 | 1:40 | 3 | Ust-Luga põleb.")
+  }
+
+  @Test
+  fun `should let each line of the most important news reach ten minutes`() {
+    val lines =
+      listOf(
+        TranscriptLine(600.0, 620.0, "Sõda on lähedal.", emptyList()),
+        TranscriptLine(630.5, 650.0, "Öeldi nii.", emptyList()),
+        TranscriptLine(700.0, 1190.0, "Ust-Luga põleb.", emptyList()),
+      )
+    expect(asked(STORY, lines)).toEndWith("1 | 0:00 | 3 | Sõda on lähedal.\n2 | 0:30 | 3 | Öeldi nii.\n3 | 1:40 | 3 | Ust-Luga põleb.")
+  }
+
+  @Test
+  fun `should let a line longer than the ceiling reach at least itself`() {
+    val lines =
+      listOf(
+        TranscriptLine(600.0, 620.0, "Sõda on lähedal.", emptyList()),
+        TranscriptLine(630.0, 1000.0, "Öeldi nii.", emptyList()),
+      )
+    expect(asked(STORY.copy(importance = 4), lines)).toEndWith("2 | 0:30 | 2 | Öeldi nii.")
   }
 
   @Test
@@ -102,6 +137,17 @@ class RadioDigestModelServiceTest {
     val client = mockk<OpenRouterClient>()
     every { client.complete(AiPurpose.RADIO_DIGEST, any(), any(), any(), any()) } returns """{"first":2,"last":5}"""
     expect(RadioDigestModelService(client, RadioProperties()).clip(STORY, emptyList())).toEqual(ClipAnswer(2, 5))
+  }
+
+  private fun asked(
+    story: JudgedStory,
+    lines: List<TranscriptLine>,
+  ): String {
+    val client = mockk<OpenRouterClient>()
+    val user = slot<String>()
+    every { client.complete(AiPurpose.RADIO_DIGEST, any(), any(), capture(user), any()) } returns null
+    RadioDigestModelService(client, RadioProperties()).clip(story, lines)
+    return user.captured
   }
 
   companion object {

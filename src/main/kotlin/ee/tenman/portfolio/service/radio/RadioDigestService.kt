@@ -172,7 +172,7 @@ class RadioDigestService(
     return stories.map { story ->
       val lines = all.filter { inStory(it, story.best, recording.audible) }
       val answer = radioDigestModelService.clip(story.story, lines).also { radioDigestProgressService.chosen() }
-      val (start, end) = clipped(answer, lines, story.best, recording.audible)
+      val (start, end) = clipped(answer, lines, story.best, recording.audible, story.story.importance)
       DigestClip(story, recording, start, end, lines)
     }
   }

@@ -37,9 +37,20 @@ class RadioDigestModelService(
     lines: List<TranscriptLine>,
   ): ClipAnswer? {
     val start = lines.firstOrNull()?.start ?: 0.0
-    val numbered = lines.withIndex().joinToString("\n") { (n, line) -> "${n + 1} | ${position(line.start - start)} | ${line.text}" }
-    return ask(clipPrompt, "${story.title}\n${story.summary}\n\n$numbered", clipSchema)?.let { read(it, ClipAnswer::class.java) }
+    val ceiling = clipSeconds(story.importance).endInclusive
+    val numbered =
+      lines.withIndex().joinToString("\n") { (n, line) ->
+        "${n + 1} | ${position(line.start - start)} | ${reach(lines, n, ceiling)} | ${line.text}"
+      }
+    val user = "${story.title}\n${story.summary}\nImportance: ${story.importance.coerceIn(1, 5)} of 5\n\n$numbered"
+    return ask(clipPrompt, user, clipSchema)?.let { read(it, ClipAnswer::class.java) }
   }
+
+  private fun reach(
+    lines: List<TranscriptLine>,
+    index: Int,
+    seconds: Double,
+  ): Int = maxOf(index, lines.indexOfLast { it.end - lines[index].start <= seconds }) + 1
 
   private fun listed(row: DigestRow): String {
     val minutes = String.format(Locale.ROOT, "%.1f", row.kept / 60)

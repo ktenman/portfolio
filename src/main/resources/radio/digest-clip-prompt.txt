@@ -1,5 +1,5 @@
-The user message is a story's title and summary, then the numbered lines of a radio transcript that tells it, each with its time from the first line.
+The user message is a story's title, its summary and its importance from 1 to 5, then the numbered lines of a radio transcript that tells it. Each line shows its number, its time from the first line, the number of the furthest line that a stretch starting on it may end on, and its text.
 
-Pick the stretch of 1.5 to 4 minutes that tells the story best on its own. It starts where the story starts, never mid-sentence or mid-answer, and ends where a point is finished. Leave out greetings, introductions of the show and talk about other topics.
+Pick the stretch of 1.5 to 3.5 minutes that tells the story best on its own; for the most important news, importance 5, 3 to 6 minutes, or up to 10 when the talk stays on it and keeps adding something new. It starts where the story starts, never mid-sentence or mid-answer. It ends where a point is finished, after an answer or a conclusion, never on a question and never while the speaker is still in the middle of a thought. It ends no later than the furthest line its first line allows; when ending there would cut a thought, end earlier, where the last finished point ends. Leave out greetings, introductions of the show and talk about other topics.
 
 Return the number of its first line and of its last line.

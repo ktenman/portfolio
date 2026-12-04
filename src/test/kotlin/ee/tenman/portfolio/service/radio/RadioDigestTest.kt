@@ -4,6 +4,8 @@ import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.domain.Station
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -86,33 +88,64 @@ class RadioDigestTest {
 
   @Test
   fun `should take the lines the model picks as the clip`() {
-    val lines = (0..9).map { line(1000.0 + it * 30, 1000.0 + it * 30 + 28) }
-    expect(clipped(ClipAnswer(2, 5), lines, row(1000.0, 1400.0), FULL)).toEqual(1030.0 to 1148.0)
+    val lines = (0..9).map { said(it) }
+    expect(clipped(ClipAnswer(2, 5), lines, row(1000.0, 1400.0), FULL, 4)).toEqual(1030.0 to 1148.0)
   }
 
   @Test
   fun `should fall back to the lines that end within three minutes when the answer is outside the bounds`() {
-    val lines = (0..19).map { line(1000.0 + it * 30, 1000.0 + it * 30 + 28) }
+    val lines = (0..19).map { said(it) }
     val answers = listOf(null, ClipAnswer(2, 2), ClipAnswer(3, 21), ClipAnswer(5, 3))
-    expect(answers.map { clipped(it, lines, row(1000.0, 1600.0), FULL) }).toEqual(List(4) { 1000.0 to 1178.0 })
+    expect(answers.map { clipped(it, lines, row(1000.0, 1600.0), FULL, 4) }).toEqual(List(4) { 1000.0 to 1178.0 })
   }
 
   @Test
-  fun `should end a pick longer than four minutes at its last line within them`() {
-    val lines = (0..19).map { line(1000.0 + it * 30, 1000.0 + it * 30 + 28) }
-    expect(clipped(ClipAnswer(4, 20), lines, row(1000.0, 1600.0), FULL)).toEqual(1090.0 to 1328.0)
+  fun `should end a pick longer than five minutes at its last line within them`() {
+    val lines = (0..19).map { said(it) }
+    expect(clipped(ClipAnswer(4, 20), lines, row(1000.0, 1600.0), FULL, 4)).toEqual(1090.0 to 1388.0)
+  }
+
+  @Test
+  fun `should let the most important news run up to ten minutes`() {
+    val lines = (0..19).map { said(it) }
+    expect(clipped(ClipAnswer(4, 20), lines, row(1000.0, 1600.0), FULL, 5)).toEqual(1090.0 to 1598.0)
+  }
+
+  @Test
+  fun `should not end a pick it trims on a question`() {
+    val lines = (0..11).map { said(it) } + said(12).copy(text = "Kas sõda on lähedal?") + (13..19).map { said(it) }
+    expect(clipped(ClipAnswer(4, 20), lines, row(1000.0, 1600.0), FULL, 4)).toEqual(1090.0 to 1358.0)
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = ["Kas sõda on lähedal?", "Sõda jõudis Ust-Luga"])
+  fun `should end a pick that stops on a question or mid-sentence at the last finished sentence`(text: String) {
+    val lines = (0..4).map { said(it) } + said(5).copy(text = text) + (6..9).map { said(it) }
+    expect(clipped(ClipAnswer(1, 6), lines, row(1000.0, 1400.0), FULL, 4)).toEqual(1000.0 to 1148.0)
+  }
+
+  @Test
+  fun `should keep the last line of a pick when ending at its last finished sentence would make it too short`() {
+    val lines = (0..5).map { said(it) } + said(6).copy(text = "Kas sõda on lähedal?") + (7..9).map { said(it) }
+    expect(clipped(ClipAnswer(4, 7), lines, row(1000.0, 1400.0), FULL, 4)).toEqual(1090.0 to 1208.0)
+  }
+
+  @Test
+  fun `should end a pick whose lines lack punctuation at its last line within the ceiling`() {
+    val lines = (0..2).map { said(it) } + (3..19).map { said(it).copy(text = "Sõda jõudis Ust-Luga") }
+    expect(clipped(ClipAnswer(4, 20), lines, row(1000.0, 1600.0), FULL, 4)).toEqual(1090.0 to 1388.0)
   }
 
   @Test
   fun `should fall back to three minutes when no line ends within them`() {
-    expect(clipped(null, listOf(line(1000.0, 1300.0)), row(1000.0, 1600.0), FULL)).toEqual(1000.0 to 1180.0)
+    expect(clipped(null, listOf(line(1000.0, 1300.0)), row(1000.0, 1600.0), FULL, 4)).toEqual(1000.0 to 1180.0)
   }
 
   @Test
   fun `should keep a clip that spans a removed ad break contiguous`() {
     val lines = listOf(line(100.0, 140.0), line(200.0, 230.0), line(240.0, 300.0))
     val audible = listOf(KeptSpan(0.0, 150.0), KeptSpan(200.0, 400.0))
-    expect(clipped(ClipAnswer(1, 3), lines, row(100.0, 400.0), audible)).toEqual(100.0 to 250.0)
+    expect(clipped(ClipAnswer(1, 3), lines, row(100.0, 400.0), audible, 4)).toEqual(100.0 to 250.0)
   }
 
   @Test
@@ -230,6 +263,8 @@ class RadioDigestTest {
     start: Double,
     end: Double,
   ) = TranscriptLine(start, end, "Sõda on jõudnud lähedale.", emptyList())
+
+  private fun said(index: Int) = line(1000.0 + index * 30, 1000.0 + index * 30 + 28)
 
   companion object {
     private val TALLINN = ZoneId.of("Europe/Tallinn")
