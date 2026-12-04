@@ -70,7 +70,8 @@ class RadioEpisodeService(
     val status = readStatus(directory)
     val timeline = Timeline(directory, status.parts).also { passed(directory, CutStep.DECODE) }
     val heard = Heard(readSounds(directory), lines(readTranscript(directory)))
-    val edit = edited(read(directory.resolve(EDIT_LIST_FILE)), findings(directory, status, timeline, todo), status, timeline, heard)
+    val found = findings(directory, status, timeline, todo, heard.lines)
+    val edit = edited(read(directory.resolve(EDIT_LIST_FILE)), found, status, timeline, heard)
     val temporary = directory.resolve(TEMPORARY)
     val marks = edit.chapters.map { it.start to it.title }
     val heading = title(status, edit.found(), clock.zone)
@@ -84,8 +85,8 @@ class RadioEpisodeService(
     status: RecordingStatus,
     timeline: Timeline,
     todo: List<String>,
+    lines: List<TranscriptLine>,
   ): List<Finding> {
-    val lines = lines(readTranscript(directory))
     val db = loudness(timeline).also { passed(directory, CutStep.SILENCE) }
     val slots = slots(status)
     val repeats = repeats(timeline, directory.fileName.toString(), prints(directory, timeline), others(directory))

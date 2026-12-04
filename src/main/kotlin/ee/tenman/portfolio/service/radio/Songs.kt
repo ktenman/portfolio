@@ -37,26 +37,25 @@ fun songs(
   keep: List<Pair<Double, Double>>,
   lines: List<TranscriptLine>,
 ): List<Pair<Double, Double>> {
-  val said = lines.map { line -> line.words.filter { word -> word.end - word.start <= WORD } }.filter { it.isNotEmpty() }
-  val spoken = said.flatten()
-  val sentences = said.map { sentence -> sentence.minOf { it.start } to sentence.maxOf { it.end } }
-  val words = spoken.map { it.start to it.end }
+  val said = lines.map { line -> line.words.filter { it.end - it.start <= WORD }.map { it.start to it.end } }.filter { it.isNotEmpty() }
+  val sentences = said.map { sentence -> sentence.minOf { it.first } to sentence.maxOf { it.second } }
+  val words = said.flatten()
   val sung =
     bridged(runs(frames).filter { length(it) >= SEED }, frames.filter { it.speech >= SPEECH }.map { it.at })
       .filter { length(it) >= SONG }
-      .map { unsplit(unsplit(it, sentences), words) }
-  return merged(sung + jingles(frames.sortedBy { it.at }, spoken))
+      .map { unsplit(it, sentences + words) }
+  return merged(sung + jingles(frames.sortedBy { it.at }, words))
     .flatMap { song -> keep.map { maxOf(song.first, it.first) to minOf(song.second, it.second) } }
     .filter { it.second - it.first >= SLIVER }
 }
 
 private fun jingles(
   frames: List<SoundFrame>,
-  words: List<TranscriptWord>,
+  words: List<Pair<Double, Double>>,
 ): List<Pair<Double, Double>> =
   words
-    .sortedBy { it.start }
-    .zipWithNext { said, next -> said.end to next.start }
+    .sortedBy { it.first }
+    .zipWithNext { said, next -> said.second to next.first }
     .filter { it.second - it.first >= SLIVER }
     .mapNotNull { gap -> jingle(frames.filter { it.at >= gap.first && it.at < gap.second }) }
 

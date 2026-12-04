@@ -15,7 +15,10 @@ private const val SCORE_FLOOR = 8
 private const val PER_PROGRAMME = 4
 private const val OTHER_PROGRAMMES = 2
 private const val FALLBACK_SECONDS = 180.0
-private val CLIP_SECONDS = 90.0..240.0
+private const val IMPORTANT = 5
+private val CLIP_SECONDS = 90.0..300.0
+private val IMPORTANT_CLIP_SECONDS = 90.0..600.0
+private val SENTENCE_ENDS = setOf('.', '!', '…')
 private val WEEK_START = DateTimeFormatter.ofPattern("dd.MM")
 
 fun finished(recording: RecordingSummary): Boolean =
@@ -105,21 +108,28 @@ fun clipped(
   lines: List<TranscriptLine>,
   row: DigestRow,
   audible: List<KeptSpan>,
+  importance: Int,
 ): Pair<Double, Double> {
   val spans = audible.map { it.start to it.end }
   val start = episodeSeconds(row.start, spans)
   val end = episodeSeconds(row.end, spans)
+  val seconds = clipSeconds(importance)
   val ends = lines.map { episodeSeconds(it.end, spans) }
-  val fallback = start to ended(ends, minOf(start + FALLBACK_SECONDS, end))
-  val picked = answer?.let { picked(it, lines, spans) } ?: return fallback
-  val (first, last) = picked.first to minOf(picked.second, end, ended(ends, picked.first + CLIP_SECONDS.endInclusive))
-  return if (first >= start && last - first in CLIP_SECONDS) first to last else fallback
+  val finished = lines.filter { it.text.trimEnd().lastOrNull() in SENTENCE_ENDS }.map { episodeSeconds(it.end, spans) }
+  val ended = { from: Double, limit: Double -> latest(finished, from, limit) ?: latest(ends, from, limit) ?: limit }
+  val fallback = start to ended(start, minOf(start + FALLBACK_SECONDS, end))
+  val (first, chosen) = answer?.let { picked(it, lines, spans) } ?: return fallback
+  val last = ended(first + seconds.start, minOf(chosen, end, first + seconds.endInclusive))
+  return if (first >= start && last - first >= seconds.start) first to last else fallback
 }
 
-private fun ended(
+fun clipSeconds(importance: Int): ClosedFloatingPointRange<Double> = if (importance >= IMPORTANT) IMPORTANT_CLIP_SECONDS else CLIP_SECONDS
+
+private fun latest(
   ends: List<Double>,
+  from: Double,
   limit: Double,
-): Double = ends.filter { it <= limit }.maxOrNull() ?: limit
+): Double? = ends.filter { it > from && it <= limit }.maxOrNull()
 
 private fun picked(
   answer: ClipAnswer,
