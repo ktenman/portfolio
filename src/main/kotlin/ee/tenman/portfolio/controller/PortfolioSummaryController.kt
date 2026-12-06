@@ -12,17 +12,14 @@ import ee.tenman.portfolio.dto.PortfolioSummaryDto
 import ee.tenman.portfolio.dto.RangeChangeDto
 import ee.tenman.portfolio.dto.XirrWindowsDto
 import ee.tenman.portfolio.service.summary.BenchmarkSeriesService
-import ee.tenman.portfolio.service.summary.CurrentDaySummaryCacheService
 import ee.tenman.portfolio.service.summary.IntradaySummaryService
-import ee.tenman.portfolio.service.summary.PlatformSummaryCacheService
 import ee.tenman.portfolio.service.summary.PortfolioAnnualWindowService
+import ee.tenman.portfolio.service.summary.PortfolioCurrentSummaryService
 import ee.tenman.portfolio.service.summary.PortfolioRangeChangeService
 import ee.tenman.portfolio.service.summary.PortfolioSummaryHistoricalService
 import ee.tenman.portfolio.service.summary.PortfolioSummarySeriesService
 import ee.tenman.portfolio.service.summary.PortfolioXirrWindowService
-import ee.tenman.portfolio.service.summary.SummaryCacheService
 import ee.tenman.portfolio.service.summary.SummaryService
-import ee.tenman.portfolio.service.summary.toSummaryDto
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
 import org.springframework.http.HttpStatus
@@ -37,9 +34,7 @@ import org.springframework.web.bind.annotation.RestController
 @RequestMapping("/api/portfolio-summary")
 class PortfolioSummaryController(
   private val summaryService: SummaryService,
-  private val summaryCacheService: SummaryCacheService,
-  private val currentDaySummaryCacheService: CurrentDaySummaryCacheService,
-  private val platformSummaryCacheService: PlatformSummaryCacheService,
+  private val currentSummaryService: PortfolioCurrentSummaryService,
   private val xirrWindowService: PortfolioXirrWindowService,
   private val annualWindowService: PortfolioAnnualWindowService,
   private val seriesService: PortfolioSummarySeriesService,
@@ -80,13 +75,7 @@ class PortfolioSummaryController(
   @SingleFlight
   fun getCurrentPortfolioSummary(
     @RequestParam(required = false) platforms: List<String>?,
-  ): PortfolioSummaryDto {
-    val platformEnums = Platform.parseList(platforms)
-    if (platformEnums != null) return getFilteredCurrentSummary(platformEnums)
-    val summary = currentDaySummaryCacheService.getCurrentDaySummary()
-    val profitChange24h = summaryCacheService.calculate24hProfitChange(summary)
-    return summary.toSummaryDto(profitChange24h)
-  }
+  ): PortfolioSummaryDto = currentSummaryService.getCurrent(Platform.parseList(platforms))
 
   @GetMapping("/series")
   @Loggable
@@ -132,12 +121,4 @@ class PortfolioSummaryController(
   fun getAnnualWindows(
     @RequestParam(required = false) platforms: List<String>?,
   ): AnnualWindowsDto = annualWindowService.calculate(Platform.parseList(platforms))
-
-  private fun getFilteredCurrentSummary(platforms: List<Platform>): PortfolioSummaryDto {
-    val summary = platformSummaryCacheService.getCurrentDaySummaryForPlatforms(platforms)
-    val yesterdaySummary =
-      platformSummaryCacheService.getSummaryForPlatformsOnDate(platforms, summary.entryDate.minusDays(1))
-    val profitChange24h = summary.totalProfit.subtract(yesterdaySummary.totalProfit)
-    return summary.toSummaryDto(profitChange24h)
-  }
 }

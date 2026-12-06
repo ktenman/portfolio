@@ -3,7 +3,7 @@
 </template>
 
 <script lang="ts" setup>
-import type { ChangeStep } from '../../services/daily-profit-calendar'
+import type { ChangeStep } from '../../services/change-steps'
 
 type CellVariant = ChangeStep | 'starting' | 'missing'
 

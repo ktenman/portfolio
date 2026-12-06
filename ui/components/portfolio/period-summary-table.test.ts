@@ -116,12 +116,12 @@ describe('PeriodSummaryTable', () => {
     const netZero = february([
       row('2025-01-31', 0, 1000),
       row('2025-02-01', 100, 1100),
-      row('2025-02-02', 0, 100),
+      row('2025-02-02', 0, 10000),
     ])
 
     expect(firstChange(mountTable(netZero))).toEqual([
       ['€0.00', []],
-      ['(−45.0%)', ['text-loss']],
+      ['(8.9%)', ['text-gain']],
     ])
   })
 
@@ -132,7 +132,7 @@ describe('PeriodSummaryTable', () => {
   })
 
   it('shows a dash for an unavailable percentage', () => {
-    const unavailable = february([row('2025-01-31', 0), row('2025-02-01', 100, 100)])
+    const unavailable = february([row('2025-01-31', 0, 0), row('2025-02-01', 100, 100)])
 
     expect(firstChange(mountTable(unavailable))).toEqual([
       ['€100.00', ['text-gain']],

@@ -224,6 +224,10 @@ const toSummary = ([
   earningsPerDay,
   earningsPerMonth,
   totalProfitChange24h,
+  totalProfitChange24hPercent:
+    totalProfitChange24h === null
+      ? null
+      : (totalProfitChange24h / (totalValue - totalProfitChange24h)) * 100,
 })
 
 export const TODAY_SUMMARY: PortfolioSummaryDto = {
@@ -236,6 +240,7 @@ export const TODAY_SUMMARY: PortfolioSummaryDto = {
   earningsPerDay: 110.52,
   earningsPerMonth: 3363.8,
   totalProfitChange24h: null,
+  totalProfitChange24hPercent: null,
 }
 
 const RANGE_CHANGE = {

@@ -31,6 +31,20 @@ object InvestmentMath {
       .filter { it.transactionType == TransactionType.SELL }
       .sumOf { it.price.multiply(it.quantity).subtract(it.commission) }
 
+  fun deployedCapital(transactions: List<PortfolioTransaction>): BigDecimal =
+    transactions
+      .groupBy { it.transactionDate }
+      .values
+      .sumOf { calculateTotalBuys(it).subtract(calculateTotalSells(it)).coerceAtLeast(BigDecimal.ZERO) }
+
+  fun peakCapital(transactions: List<PortfolioTransaction>): BigDecimal =
+    transactions
+      .groupBy { it.transactionDate }
+      .toSortedMap()
+      .values
+      .runningFold(BigDecimal.ZERO) { net, day -> net.add(calculateTotalBuys(day)).subtract(calculateTotalSells(day)) }
+      .max()
+
   fun calculateBuyQuantity(transactions: List<PortfolioTransaction>): BigDecimal =
     transactions
       .filter { it.transactionType == TransactionType.BUY }

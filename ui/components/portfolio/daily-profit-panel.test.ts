@@ -55,7 +55,7 @@ describe('DailyProfitPanel', () => {
     expect(textsOf(wrapper, TEXTS)).toEqual([
       'Sat 6 Dec 2025',
       '+€1,200.00',
-      '+1.21%',
+      '+1.20%',
       'Closed at €100,000.00 · XIRR 20.69%',
       'Covers 2 days, no daily summary for 5 Dec',
     ])
@@ -76,7 +76,7 @@ describe('DailyProfitPanel', () => {
 
   it('should leave the percentage out when the day has none', () => {
     const calendar = createDailyProfitCalendar([
-      createCalendarRow('2025-12-01', 1000),
+      createCalendarRow('2025-12-01', 1000, 0),
       createCalendarRow('2025-12-02', 1300, 200),
     ])
     const wrapper = mount(DailyProfitPanel, {

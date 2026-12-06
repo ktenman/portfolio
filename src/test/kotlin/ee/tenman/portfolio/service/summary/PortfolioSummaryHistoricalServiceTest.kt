@@ -1,6 +1,8 @@
 package ee.tenman.portfolio.service.summary
 
+import ch.tutteli.atrium.api.fluent.en_GB.notToEqualNull
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
+import ch.tutteli.atrium.api.fluent.en_GB.toEqualNumerically
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.PortfolioDailySummary
@@ -25,14 +27,18 @@ class PortfolioSummaryHistoricalServiceTest {
       transactionService = transactionService,
     )
 
-  private fun summary(date: LocalDate): PortfolioDailySummary =
+  private fun summary(
+    date: LocalDate,
+    totalValue: BigDecimal = BigDecimal.TEN,
+    totalProfit: BigDecimal = BigDecimal.ZERO,
+  ): PortfolioDailySummary =
     PortfolioDailySummary(
       entryDate = date,
-      totalValue = BigDecimal.TEN,
+      totalValue = totalValue,
       xirrAnnualReturn = BigDecimal.ZERO,
       realizedProfit = BigDecimal.ZERO,
       unrealizedProfit = BigDecimal.ZERO,
-      totalProfit = BigDecimal.ZERO,
+      totalProfit = totalProfit,
       earningsPerDay = BigDecimal.ZERO,
     )
 
@@ -63,7 +69,7 @@ class PortfolioSummaryHistoricalServiceTest {
     val result = service.getHistorical(0, 30, platforms)
 
     verify(exactly = 0) { summaryCacheService.getAllDailySummaries(any(), any()) }
-    expect(result.content).toEqual(listOf(summary(date).toSummaryDto(BigDecimal.ZERO)))
+    expect(result.content).toEqual(listOf(summary(date).toSummaryDto(summary(date.minusDays(1)))))
   }
 
   @Test
@@ -93,7 +99,60 @@ class PortfolioSummaryHistoricalServiceTest {
 
     val result = service.getHistorical(0, 30, platforms)
 
-    expect(result.content).toEqual(listOf(summary(date).toSummaryDto(BigDecimal.ZERO)))
+    expect(result.content).toEqual(listOf(summary(date).toSummaryDto(summary(date.minusDays(1)))))
+  }
+
+  @Test
+  fun `should measure a sale day against the value held the day before`() {
+    val date = LocalDate.of(2025, 1, 1)
+    every { summaryCacheService.getAllDailySummaries(0, 30) } returns
+      PageImpl(listOf(summary(date, BigDecimal("20"), BigDecimal.TEN)), PageRequest.of(0, 30), 1)
+    every { summaryCacheService.findByEntryDate(date.minusDays(1)) } returns
+      summary(date.minusDays(1), BigDecimal("1000"), BigDecimal.ZERO)
+
+    expect(
+      service
+        .getHistorical(0, 30, null)
+        .content
+        .single()
+        .totalProfitChange24hPercent,
+    ).notToEqualNull()
+      .toEqualNumerically(BigDecimal.ONE)
+  }
+
+  @Test
+  fun `should measure a deposit day against the value after the deposit`() {
+    val date = LocalDate.of(2025, 1, 1)
+    every { summaryCacheService.getAllDailySummaries(0, 30) } returns
+      PageImpl(listOf(summary(date, BigDecimal("2010"), BigDecimal.TEN)), PageRequest.of(0, 30), 1)
+    every { summaryCacheService.findByEntryDate(date.minusDays(1)) } returns
+      summary(date.minusDays(1), BigDecimal("1000"), BigDecimal.ZERO)
+
+    expect(
+      service
+        .getHistorical(0, 30, null)
+        .content
+        .single()
+        .totalProfitChange24hPercent,
+    ).notToEqualNull()
+      .toEqualNumerically(BigDecimal("0.5"))
+  }
+
+  @Test
+  fun `should leave the day percentage out when nothing was held`() {
+    val date = LocalDate.of(2025, 1, 1)
+    every { summaryCacheService.getAllDailySummaries(0, 30) } returns
+      PageImpl(listOf(summary(date, BigDecimal.ZERO, BigDecimal("50"))), PageRequest.of(0, 30), 1)
+    every { summaryCacheService.findByEntryDate(date.minusDays(1)) } returns
+      summary(date.minusDays(1), BigDecimal.ZERO, BigDecimal("50"))
+
+    expect(
+      service
+        .getHistorical(0, 30, null)
+        .content
+        .single()
+        .totalProfitChange24hPercent,
+    ).toEqual(null)
   }
 
   @Test

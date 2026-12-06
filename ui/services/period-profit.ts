@@ -6,18 +6,11 @@ import {
   formatSignedPercent,
   getGainLossClass,
 } from '../utils/formatters'
-import { addDays, formatMonthSpan } from '../utils/iso-dates'
-import {
-  closingTexts,
-  countOf,
-  extremeOf,
-  rankText,
-  roundToCents,
-  stepFor,
-  type ChangeStep,
-} from './daily-profit-calendar'
+import { addDays, formatDayMonth, formatMonthSpan } from '../utils/iso-dates'
+import { countOf, stepFor, type ChangeStep } from './change-steps'
+import { closingTexts, extremeOf, rankText, roundToCents } from './daily-profit-calendar'
 import { coverageOf, noteOf } from './period-profit-notes'
-import { mergeSummariesByDate } from './summary-aggregator'
+import { dayReturn, mergeSummariesByDate } from './summary-aggregator'
 
 export interface PeriodUnit {
   name: 'month' | 'week'
@@ -42,7 +35,6 @@ export interface ObservedPeriod {
   opening: PortfolioSummaryDto
   change: number
   percent: number | null
-  factor: number | null
   step: ChangeStep
   isSingle: boolean
   isOpen: boolean
@@ -55,10 +47,16 @@ export interface ObservedPeriod {
   note: string
 }
 
+export type PeriodTotal = Pick<
+  ObservedPeriod,
+  'opening' | 'row' | 'change' | 'percent' | 'isSingle' | 'isOpen' | 'coverage'
+>
+
 export interface PeriodProfit {
   unit: PeriodUnit
   periods: ObservedPeriod[]
   span: string
+  years: Map<string, PeriodTotal>
   up: number
   down: number
   flat: number
@@ -79,7 +77,17 @@ type PeriodFigures = Omit<ObservedPeriod, 'name' | 'closing' | 'detail'>
 
 type RankPools = Map<string | null, PeriodFigures[]>
 
-const periodGroups = (rows: PortfolioSummaryDto[], unit: PeriodUnit): PeriodRows[] => {
+const YEAR: Pick<PeriodUnit, 'keyOf' | 'firstDay' | 'lastDay' | 'openCoverage'> = {
+  keyOf: date => date.slice(0, 4),
+  firstDay: year => `${year}-01-01`,
+  lastDay: year => `${year}-12-31`,
+  openCoverage: closing => `to ${formatDayMonth(closing)}`,
+}
+
+const periodGroups = (
+  rows: PortfolioSummaryDto[],
+  unit: Pick<PeriodUnit, 'keyOf' | 'lastDay'>
+): PeriodRows[] => {
   const groups: PeriodRows[] = []
   rows.slice(1).forEach((row, index) => {
     if (row.date > (groups[groups.length - 1]?.last ?? '')) {
@@ -95,21 +103,43 @@ const factorOf = (previous: PortfolioSummaryDto, row: PortfolioSummaryDto): numb
   const diff = row.totalProfit - previous.totalProfit
   if (!Number.isFinite(diff) || !Number.isFinite(row.totalValue)) return null
   const change = roundToCents(diff)
-  const base = row.totalValue - change
-  return Number.isFinite(base) && base > 0 ? 1 + change / base : null
+  if (change === 0) return 1
+  const ratio = dayReturn(previous, row, change)
+  return ratio === null ? null : 1 + ratio
 }
 
-export const productOf = (factors: (number | null)[]): number | null =>
+const productOf = (factors: (number | null)[]): number | null =>
   factors.reduce<number | null>(
     (product, factor) => (product === null || factor === null ? null : product * factor),
     1
   )
 
-export const percentOf = (factor: number | null): number | null =>
+const percentOf = (factor: number | null): number | null =>
   factor === null ? null : 100 * (factor - 1)
 
 const compoundFactor = (chain: PortfolioSummaryDto[]): number | null =>
   productOf(chain.slice(1).map((row, index) => factorOf(chain[index], row)))
+
+const totalOf = (
+  unit: Pick<PeriodUnit, 'firstDay' | 'lastDay' | 'openCoverage'>,
+  { key, opening, rows }: PeriodRows,
+  today: string
+): PeriodTotal => {
+  const row = rows[rows.length - 1]
+  const isOpen = row.date === today
+  return {
+    opening,
+    row,
+    change: roundToCents(row.totalProfit - opening.totalProfit),
+    percent: percentOf(compoundFactor([opening, ...rows])),
+    isSingle: opening.date >= addDays(unit.firstDay(key), -1),
+    isOpen,
+    coverage: coverageOf(unit, key, key, opening.date, row.date, isOpen),
+  }
+}
+
+const calendarYears = (rows: PortfolioSummaryDto[], today: string): Map<string, PeriodTotal> =>
+  new Map(periodGroups(rows, YEAR).map(group => [group.key, totalOf(YEAR, group, today)]))
 
 export const stepOf = (change: number, percent: number | null, steps: number[]): ChangeStep => {
   if (percent !== null) return stepFor(percent, steps, 1)
@@ -125,28 +155,16 @@ const figuresOf = (
   isLatest: boolean,
   today: string
 ): PeriodFigures => {
-  const { key, opening, rows } = group
-  const row = rows[rows.length - 1]
-  const factor = compoundFactor([opening, ...rows])
-  const percent = percentOf(factor)
-  const change = roundToCents(row.totalProfit - opening.totalProfit)
-  const isSingle = opening.date >= addDays(unit.firstDay(key), -1)
-  const isOpen = row.date === today
+  const { key } = group
+  const total = totalOf(unit, group, today)
   return {
     kind: 'observed',
     key,
-    row,
-    opening,
-    change,
-    percent,
-    factor,
-    step: stepOf(change, percent, unit.steps),
-    isSingle,
-    isOpen,
+    ...total,
+    step: stepOf(total.change, total.percent, unit.steps),
     label: unit.label(key),
     title: unit.title(key),
-    coverage: coverageOf(unit, key, key, opening.date, row.date, isOpen),
-    note: noteOf(unit, group, isSingle, isLatest, percent),
+    note: noteOf(unit, group, total.isSingle, isLatest, total.percent),
   }
 }
 
@@ -218,7 +236,13 @@ export const buildPeriodProfit = (
   const periods = figures.map(period => observedPeriod(period, rankOf(unit, pools, period)))
   const closingMonth = (period: ObservedPeriod) => period.row.date.slice(0, 7)
   const span = formatMonthSpan(closingMonth(periods[0]), closingMonth(periods[periods.length - 1]))
-  return { unit, periods, span, ...statisticsOf(periods, unit.name) }
+  return {
+    unit,
+    periods,
+    span,
+    years: calendarYears(rows, today),
+    ...statisticsOf(periods, unit.name),
+  }
 }
 
 export const periodOn = (model: PeriodProfit, key: string): ObservedPeriod | undefined =>

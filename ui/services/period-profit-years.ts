@@ -1,17 +1,13 @@
 import { formatCurrencyChange } from '../utils/formatters'
-import { addDays } from '../utils/iso-dates'
-import { roundToCents, SEPARATOR } from './daily-profit-calendar'
+import { SEPARATOR } from './daily-profit-calendar'
 import {
   formatPeriodChange,
   formatPeriodPercent,
   inHistory,
-  percentOf,
-  productOf,
   type ObservedPeriod,
   type PeriodProfit,
-  type PeriodUnit,
+  type PeriodTotal,
 } from './period-profit'
-import { coverageOf } from './period-profit-notes'
 
 interface MissingPeriod {
   kind: 'missing'
@@ -45,53 +41,48 @@ const slotOf = (model: PeriodProfit, index: PeriodIndex, key: string): PeriodSlo
   )
 }
 
-const isObserved = (slot: PeriodSlot): slot is ObservedPeriod => slot?.kind === 'observed'
-
-const withoutResult = (year: string, slots: PeriodSlot[], note: string): PeriodYear => ({
+const withoutResult = (
+  year: string,
+  slots: PeriodSlot[],
+  note: string,
+  reason = note.toLowerCase()
+): PeriodYear => ({
   year,
   slots,
   percent: null,
   text: '—',
   note,
-  name: `${year}, ${note.toLowerCase() || 'no daily summary'}`,
+  name: `${year}, ${reason}`,
 })
 
+const absenceOf = ({ periods }: PeriodProfit, year: string): string =>
+  year > periods[periods.length - 1].row.date.slice(0, 4)
+    ? 'no daily summary yet'
+    : 'no daily summary'
+
 const resultOf = (
-  unit: PeriodUnit,
-  keys: string[],
+  year: string,
   slots: PeriodSlot[],
-  periods: ObservedPeriod[]
-): PeriodYear => {
-  const year = keys[0].slice(0, 4)
-  const { opening } = periods[0]
-  const { row, isOpen } = periods[periods.length - 1]
-  const change = roundToCents(row.totalProfit - opening.totalProfit)
-  const percent = percentOf(productOf(periods.map(period => period.factor)))
-  const lastKey = keys[keys.length - 1]
-  const coverage = coverageOf(unit, keys[0], lastKey, opening.date, row.date, isOpen)
-  return {
-    year,
-    slots,
-    percent,
-    text: percent === null ? '—' : formatPeriodPercent(percent),
-    note: percent === null ? 'Percentage unavailable' : '',
-    name: [
-      coverage ? `${year}, ${coverage}` : year,
-      formatCurrencyChange(change),
-      formatPeriodChange(percent, 'percentage unavailable'),
-    ].join(', '),
-  }
-}
+  { change, percent, coverage }: PeriodTotal
+): PeriodYear => ({
+  year,
+  slots,
+  percent,
+  text: percent === null ? '—' : formatPeriodPercent(percent),
+  note: percent === null ? 'Percentage unavailable' : '',
+  name: [
+    coverage ? `${year}, ${coverage}` : year,
+    formatCurrencyChange(change),
+    formatPeriodChange(percent, 'percentage unavailable'),
+  ].join(', '),
+})
 
 const yearOf = (model: PeriodProfit, index: PeriodIndex, year: string): PeriodYear => {
-  const { unit } = model
-  const keys = unit.yearKeys(year)
-  const slots = keys.map(key => slotOf(model, index, key))
-  const periods = slots.filter(isObserved)
-  if (!periods.length) return withoutResult(year, slots, '')
-  if (periods[0].opening.date < addDays(unit.firstDay(keys[0]), -1))
-    return withoutResult(year, slots, UNAVAILABLE)
-  return resultOf(unit, keys, slots, periods)
+  const slots = model.unit.yearKeys(year).map(key => slotOf(model, index, key))
+  const calendar = model.years.get(year)
+  if (!calendar) return withoutResult(year, slots, '', absenceOf(model, year))
+  if (!calendar.isSingle) return withoutResult(year, slots, UNAVAILABLE)
+  return resultOf(year, slots, calendar)
 }
 
 export const periodYears = (model: PeriodProfit): PeriodYear[] => {

@@ -78,7 +78,7 @@
 
 <script lang="ts" setup>
 import { usePeriodGrid } from '../../composables/use-period-selection'
-import { STEP_CLASSES } from '../../services/daily-profit-calendar'
+import { STEP_CLASSES } from '../../services/change-steps'
 import { formatMonthCell } from '../../services/monthly-profit'
 import { percentClass, type PeriodProfit } from '../../services/period-profit'
 import type { PeriodYear } from '../../services/period-profit-years'

@@ -313,6 +313,46 @@ class PortfolioSummaryControllerIT {
       ).andExpect(status().isOk)
       .andExpect(jsonPath("$.length()").value(7))
       .andExpect(jsonPath("$[*].totalProfitChange24h").value(everyItem(nullValue())))
+      .andExpect(jsonPath("$[*].totalProfitChange24hPercent").value(everyItem(nullValue())))
+  }
+
+  @Test
+  fun `should measure the selected platforms day change against their previous day`() {
+    every { clock.instant() } returns Instant.parse("2023-07-21T10:00:00Z")
+    every { clock.zone } returns Clock.systemUTC().zone
+    val instrument = saveQdveWithLhvBuy()
+    dailyPriceRepository.saveAll(
+      listOf(
+        DailyPrice(instrument, LocalDate.of(2023, 7, 20), ProviderName.FT, null, null, null, BigDecimal("27.25"), null),
+        DailyPrice(instrument, LocalDate.of(2023, 7, 21), ProviderName.FT, null, null, null, BigDecimal("28.25"), null),
+      ),
+    )
+    mockMvc
+      .perform(get("/api/portfolio-summary/current").param("platforms", "LHV").cookie(DEFAULT_COOKIE))
+      .andExpect(status().isOk)
+      .andExpect(jsonPath("$.totalProfitChange24h").value(closeTo(3.4, 0.01)))
+      .andExpect(jsonPath("$.totalProfitChange24hPercent").value(closeTo(3.67, 0.01)))
+  }
+
+  @Test
+  fun `should measure the current day change against the stored previous day`() {
+    every { clock.instant() } returns Instant.parse("2023-07-21T10:00:00Z")
+    every { clock.zone } returns Clock.systemUTC().zone
+    saveQdveWithLhvBuy()
+    portfolioSummaryRepository.save(
+      PortfolioDailySummary(
+        entryDate = LocalDate.of(2023, 7, 20),
+        totalValue = BigDecimal("185.30"),
+        xirrAnnualReturn = BigDecimal.ZERO,
+        totalProfit = BigDecimal.ZERO,
+        earningsPerDay = BigDecimal.ZERO,
+      ),
+    )
+    mockMvc
+      .perform(get("/api/portfolio-summary/current").cookie(DEFAULT_COOKIE))
+      .andExpect(status().isOk)
+      .andExpect(jsonPath("$.totalProfitChange24h").value(closeTo(3.4, 0.01)))
+      .andExpect(jsonPath("$.totalProfitChange24hPercent").value(closeTo(1.83, 0.01)))
   }
 
   @Test

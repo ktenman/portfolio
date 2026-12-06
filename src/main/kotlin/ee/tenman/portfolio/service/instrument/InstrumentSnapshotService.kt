@@ -14,6 +14,7 @@ import ee.tenman.portfolio.model.metrics.InstrumentMetrics
 import ee.tenman.portfolio.repository.InstrumentRepository
 import ee.tenman.portfolio.repository.PortfolioTransactionRepository
 import ee.tenman.portfolio.service.calculation.HoldingsCalculationService
+import ee.tenman.portfolio.service.calculation.InvestmentMath
 import ee.tenman.portfolio.service.calculation.InvestmentMetricsService
 import ee.tenman.portfolio.service.calculation.XirrCalculationService
 import ee.tenman.portfolio.service.pricing.DailyPriceService
@@ -177,15 +178,18 @@ class InstrumentSnapshotService(
     if (transactions.isEmpty()) return null
     val periodStart = context.priceChangePeriod.startDate(context.calculationDate)
     if (periodStart == null || transactions.minOf { it.transactionDate }.isAfter(periodStart)) {
-      return totalReturn(metrics)
+      return totalReturn(metrics, transactions)
     }
     return context.priceChanges[instrument.id]
       ?.let { PriceChange(it.changeAmount.multiply(metrics.quantity), it.changePercent) }
   }
 
-  private fun totalReturn(metrics: InstrumentMetrics): PriceChange {
-    val basis = metrics.currentValue.subtract(metrics.profit)
-    if (basis <= BigDecimal.ZERO) return PriceChange(metrics.profit, 0.0)
-    return PriceChange(metrics.profit, metrics.profit.percentOf(basis, CALCULATION_SCALE).toDouble())
+  private fun totalReturn(
+    metrics: InstrumentMetrics,
+    transactions: List<PortfolioTransaction>,
+  ): PriceChange {
+    val capital = InvestmentMath.peakCapital(transactions)
+    if (capital <= BigDecimal.ZERO) return PriceChange(metrics.profit, 0.0)
+    return PriceChange(metrics.profit, metrics.profit.percentOf(capital, CALCULATION_SCALE).toDouble())
   }
 }

@@ -26,6 +26,7 @@ import ee.tenman.portfolio.service.calculation.xirr.CashFlow
 import ee.tenman.portfolio.service.pricing.DailyPriceService
 import ee.tenman.portfolio.service.pricing.PriceChangeService
 import ee.tenman.portfolio.service.pricing.PriceLookup
+import ee.tenman.portfolio.testing.fixture.TransactionFixtures
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -241,7 +242,66 @@ class InstrumentSnapshotServiceTest {
 
     val result = instrumentSnapshotService.getAllSnapshots(null, TimeRange.MAX)
 
-    expect(result[0].priceChangePercent).notToEqualNull().toBeGreaterThan(36.36).toBeLessThan(36.37)
+    expect(result[0].priceChangePercent).notToEqualNull().toBeGreaterThan(39.80).toBeLessThan(39.81)
+  }
+
+  @Test
+  fun `should measure a mostly sold position against the capital it deployed`() {
+    val buy = createBuyCashFlow(BigDecimal("10"), BigDecimal("100"), testDate.minusYears(3), commission = BigDecimal.ZERO)
+    val sell =
+      TransactionFixtures.createSellTransaction(
+        testInstrument,
+        BigDecimal("9.9"),
+        BigDecimal("110"),
+        testDate.minusYears(1),
+        commission = BigDecimal.ZERO,
+      )
+    val metrics =
+      InstrumentMetrics(
+        totalInvestment = BigDecimal("10"),
+        currentValue = BigDecimal("11"),
+        profit = BigDecimal("100"),
+        realizedProfit = BigDecimal("99"),
+        unrealizedProfit = BigDecimal("1"),
+        xirr = 25.0,
+        quantity = BigDecimal("0.1"),
+      )
+    every { instrumentRepository.findAll() } returns listOf(testInstrument)
+    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(buy, sell)
+    every { investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), any(), any()) } returns metrics
+    expect(instrumentSnapshotService.getAllSnapshots(null, TimeRange.MAX)[0].priceChangePercent).toEqual(10.0)
+  }
+
+  @Test
+  fun `should measure a position bought back after a full sale against the most capital it held`() {
+    val sell =
+      TransactionFixtures.createSellTransaction(
+        testInstrument,
+        BigDecimal("10"),
+        BigDecimal("100"),
+        testDate.minusYears(2),
+        commission = BigDecimal.ZERO,
+      )
+    val transactions =
+      listOf(
+        createBuyCashFlow(BigDecimal("10"), BigDecimal("100"), testDate.minusYears(3), commission = BigDecimal.ZERO),
+        sell,
+        createBuyCashFlow(BigDecimal("10"), BigDecimal("100"), testDate.minusYears(1), commission = BigDecimal.ZERO),
+      )
+    val metrics =
+      InstrumentMetrics(
+        totalInvestment = BigDecimal("1000"),
+        currentValue = BigDecimal("1100"),
+        profit = BigDecimal("100"),
+        realizedProfit = BigDecimal.ZERO,
+        unrealizedProfit = BigDecimal("100"),
+        xirr = 10.0,
+        quantity = BigDecimal("10"),
+      )
+    every { instrumentRepository.findAll() } returns listOf(testInstrument)
+    every { portfolioTransactionRepository.findAllWithInstruments() } returns transactions
+    every { investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), any(), any()) } returns metrics
+    expect(instrumentSnapshotService.getAllSnapshots(null, TimeRange.MAX)[0].priceChangePercent).toEqual(10.0)
   }
 
   @Test

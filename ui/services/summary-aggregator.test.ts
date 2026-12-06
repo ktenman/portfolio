@@ -20,6 +20,7 @@ const createSummary = (date: string, totalValue: number = 1000): PortfolioSummar
   earningsPerDay: 10,
   earningsPerMonth: 300,
   totalProfitChange24h: 5,
+  totalProfitChange24hPercent: 0.5,
 })
 
 describe('summary-aggregator', () => {

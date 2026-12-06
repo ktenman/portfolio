@@ -32,7 +32,7 @@ describe('WeeklyProfitGrid', () => {
       wrapper.findAll('.month-weeks').map(tile => tile.findAll('.week-cell').length),
     ]).toEqual([
       ['2026', '2025'],
-      ['0.9%', '36.3%'],
+      ['—', '37.6%'],
       ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec', 'Year'],
       [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 5, 4, 4, 5, 4, 4],
     ])

@@ -78,7 +78,7 @@ describe('PeriodProfitCalendar', () => {
     expect(
       mountCalendar(
         createMonthlyProfit([
-          row('2024-12-31', 0, 100),
+          row('2024-12-31', 0, 0),
           row('2025-01-31', 200, 150),
           row('2025-02-28', 300, 300),
         ])

@@ -19,8 +19,9 @@ const TAIL = ' · closed at €100,000.00 · XIRR 20.69%'
 const rowsFrom = (start: string, profits: number[]): PortfolioSummaryDto[] =>
   profits.map((profit, index) => row(addDays(start, index), profit))
 
-const dayWithChange = (change: number, totalValue = 100000 + change) =>
-  build([row('2025-12-30', 1000), row('2025-12-31', 1000 + change, totalValue)]).days[1]
+const dayWithChange = (change: number, totalValue = 100000 + change, previousValue = 100000) =>
+  build([row('2025-12-30', 1000, previousValue), row('2025-12-31', 1000 + change, totalValue)])
+    .days[1]
 
 describe('period', () => {
   it('returns null with fewer than two rows in the period', () => {
@@ -120,8 +121,8 @@ describe('change, percentage and step', () => {
   })
 
   it('leaves the percentage out when the value before the change is not positive', () => {
-    const gain = dayWithChange(500, 500)
-    const unchanged = dayWithChange(0, 0)
+    const gain = dayWithChange(500, 500, 0)
+    const unchanged = dayWithChange(0, 0, 0)
 
     expect([gain.percent, gain.step, gain.name]).toEqual([
       null,
@@ -133,6 +134,18 @@ describe('change, percentage and step', () => {
       'flat',
       'Wed 31 Dec 2025, €0.00',
     ])
+  })
+
+  it('counts money sold during the day as earning until the end of that day', () => {
+    const day = dayWithChange(10, 20, 1000)
+
+    expect([day.percent, day.name]).toEqual([1, 'Wed 31 Dec 2025, +€10.00, +1.00%'])
+  })
+
+  it('reads a full exit as the loss over the value held the day before', () => {
+    const day = dayWithChange(-5, 0, 1000)
+
+    expect([day.percent, day.name]).toEqual([-0.5, 'Wed 31 Dec 2025, −€5.00, −0.50%'])
   })
 })
 

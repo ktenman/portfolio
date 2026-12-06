@@ -3,7 +3,6 @@ package ee.tenman.portfolio.service.summary
 import ee.tenman.portfolio.common.percentOf
 import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.PortfolioDailySummary
-import ee.tenman.portfolio.domain.PortfolioTransaction
 import ee.tenman.portfolio.domain.TimeRange
 import ee.tenman.portfolio.dto.RangeChangeDto
 import ee.tenman.portfolio.service.calculation.InvestmentMath
@@ -54,19 +53,12 @@ class PortfolioRangeChangeService(
     after: LocalDate?,
   ): BigDecimal {
     val period = (after?.plusDays(1) ?: LocalDate.MIN)..LocalDate.now(clock)
-    return transactionService
-      .getAllTransactions(platforms?.map { it.name })
-      .filter { it.transactionDate in period }
-      .groupBy { it.transactionDate }
-      .values
-      .sumOf { netInflow(it) }
+    return InvestmentMath.deployedCapital(
+      transactionService
+        .getAllTransactions(platforms?.map { it.name })
+        .filter { it.transactionDate in period },
+    )
   }
-
-  private fun netInflow(sameDay: List<PortfolioTransaction>): BigDecimal =
-    InvestmentMath
-      .calculateTotalBuys(sameDay)
-      .subtract(InvestmentMath.calculateTotalSells(sameDay))
-      .coerceAtLeast(BigDecimal.ZERO)
 
   private fun percent(
     amount: BigDecimal,

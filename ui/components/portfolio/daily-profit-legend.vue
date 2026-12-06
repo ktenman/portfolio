@@ -23,7 +23,7 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
-import { CHANGE_STEPS } from '../../services/daily-profit-calendar'
+import { CHANGE_STEPS } from '../../services/change-steps'
 import DailyProfitCell from './daily-profit-cell.vue'
 
 const props = withDefaults(

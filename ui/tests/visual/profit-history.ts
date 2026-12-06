@@ -56,6 +56,7 @@ const summaryOn = (date: string, value: number, previous: number): PortfolioSumm
   earningsPerDay: 12.5,
   earningsPerMonth: 380.21,
   totalProfitChange24h: cents(cents(value) - cents(previous)),
+  totalProfitChange24hPercent: ((cents(value) - cents(previous)) / cents(previous)) * 100,
 })
 
 const compound = (from: string, to: string, target: (month: string) => number) => {

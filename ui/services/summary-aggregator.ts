@@ -40,9 +40,13 @@ export function findSummaryByDate(
   return summaries.find(summary => summary.date === date)
 }
 
-export function percentOfPreviousValue(totalValue: number, change: number): number | null {
-  const previousValue = totalValue - change
-  return previousValue > 0 ? (change / previousValue) * 100 : null
+export function dayReturn(
+  previous: PortfolioSummaryDto,
+  row: PortfolioSummaryDto,
+  change: number
+): number | null {
+  const base = Math.max(previous.totalValue, row.totalValue - change)
+  return Number.isFinite(base) && base > 0 ? change / base : null
 }
 
 export function flattenPages<T extends { content: PortfolioSummaryDto[] }>(

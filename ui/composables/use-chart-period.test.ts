@@ -14,6 +14,7 @@ const day = (date: string, totalValue: number, totalProfit: number): PortfolioSu
   earningsPerDay: 0,
   earningsPerMonth: 0,
   totalProfitChange24h: null,
+  totalProfitChange24hPercent: null,
 })
 
 const SERIES = [

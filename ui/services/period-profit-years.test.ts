@@ -77,7 +77,7 @@ describe('monthly years', () => {
 
   it('leaves the year percentage unavailable when a month percentage is', () => {
     const [year] = yearsOf([
-      row('2024-12-31', 0, 100),
+      row('2024-12-31', 0, 0),
       row('2025-01-31', 200, 150),
       row('2025-02-28', 300, 300),
     ])
@@ -91,11 +91,7 @@ describe('monthly years', () => {
   it('keys each year note by its year', () =>
     expect(
       yearNotes(
-        yearsOf([
-          row('2024-12-31', 0, 100),
-          row('2025-01-31', 200, 150),
-          row('2025-02-28', 300, 300),
-        ])
+        yearsOf([row('2024-12-31', 0, 0), row('2025-01-31', 200, 150), row('2025-02-28', 300, 300)])
       )
     ).toEqual(['2025 · Percentage unavailable']))
 

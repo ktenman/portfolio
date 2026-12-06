@@ -4,16 +4,18 @@ import { addDays, daysBetween, formatDayMonth } from '../utils/iso-dates'
 import { gapText, SEPARATOR } from './daily-profit-calendar'
 import type { PeriodRows, PeriodUnit } from './period-profit'
 
+type CoverageUnit = Pick<PeriodUnit, 'firstDay' | 'lastDay' | 'openCoverage'>
+
 const dateText = (date: string, key: string): string =>
   formatDayMonth(date) + (date.startsWith(key.slice(0, 4)) ? '' : ` ${date.slice(0, 4)}`)
 
-const closingCoverage = (unit: PeriodUnit, lastKey: string, closing: string, isOpen: boolean) => {
+const closingCoverage = (unit: CoverageUnit, lastKey: string, closing: string, isOpen: boolean) => {
   if (isOpen) return unit.openCoverage(closing)
   return closing === unit.lastDay(lastKey) ? '' : `to ${dateText(closing, lastKey)}`
 }
 
 export const coverageOf = (
-  unit: PeriodUnit,
+  unit: CoverageUnit,
   firstKey: string,
   lastKey: string,
   opening: string,

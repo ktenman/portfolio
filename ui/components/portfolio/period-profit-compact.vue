@@ -91,7 +91,7 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
-import { STEP_CLASSES } from '../../services/daily-profit-calendar'
+import { STEP_CLASSES } from '../../services/change-steps'
 import {
   extremePeriods,
   flatHint,

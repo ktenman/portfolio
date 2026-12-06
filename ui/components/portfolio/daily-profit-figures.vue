@@ -52,11 +52,8 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
-import {
-  extremeDays,
-  FLAT_HINT,
-  type DailyProfitCalendar,
-} from '../../services/daily-profit-calendar'
+import { FLAT_HINT } from '../../services/change-steps'
+import { extremeDays, type DailyProfitCalendar } from '../../services/daily-profit-calendar'
 import { formatCurrencyChange, getGainLossClass, splitCents } from '../../utils/formatters'
 import { formatDayMonth } from '../../utils/iso-dates'
 
