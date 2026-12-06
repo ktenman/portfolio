@@ -84,7 +84,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue'
 import { usePeriodGrid } from '../../composables/use-period-selection'
-import { STEP_CLASSES } from '../../services/daily-profit-calendar'
+import { STEP_CLASSES } from '../../services/change-steps'
 import { percentClass, type PeriodProfit } from '../../services/period-profit'
 import type { PeriodYear } from '../../services/period-profit-years'
 import { weeksByMonth } from '../../services/weekly-profit'

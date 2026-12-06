@@ -44,7 +44,7 @@
 import { computed, useTemplateRef } from 'vue'
 import { useElementSize } from '@vueuse/core'
 import type { InstrumentDto, TimeRange } from '../../models/generated/domain-models'
-import { STEP_CLASSES, stepFor } from '../../services/daily-profit-calendar'
+import { STEP_CLASSES, stepFor } from '../../services/change-steps'
 import {
   HEATMAP_STEPS,
   type HeatmapTier,

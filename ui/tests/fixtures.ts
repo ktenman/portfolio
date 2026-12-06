@@ -123,6 +123,7 @@ export const createPortfolioSummaryDto = (
   earningsPerDay: 10,
   earningsPerMonth: 300,
   totalProfitChange24h: null,
+  totalProfitChange24hPercent: null,
   ...overrides,
 })
 

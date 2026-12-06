@@ -57,9 +57,9 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
+import { FLAT_HINT } from '../../services/change-steps'
 import {
   extremeDays,
-  FLAT_HINT,
   moveDay,
   type CalendarDay,
   type DailyProfitCalendar,

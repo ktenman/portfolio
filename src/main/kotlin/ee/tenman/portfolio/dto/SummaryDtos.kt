@@ -16,6 +16,7 @@ data class PortfolioSummaryDto(
   val earningsPerDay: BigDecimal,
   val earningsPerMonth: BigDecimal,
   val totalProfitChange24h: BigDecimal? = null,
+  val totalProfitChange24hPercent: BigDecimal? = null,
 )
 
 data class IntradaySummaryPointDto(

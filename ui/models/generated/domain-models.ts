@@ -92,6 +92,7 @@ export interface PortfolioSummaryDto {
     earningsPerDay: number;
     earningsPerMonth: number;
     totalProfitChange24h: number | null;
+    totalProfitChange24hPercent: number | null;
 }
 
 export interface XirrWindowDto {

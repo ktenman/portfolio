@@ -268,4 +268,33 @@ class InvestmentMathTest {
     expect(realizedGains).toEqualNumerically(BigDecimal.ZERO)
     expect(unrealizedGains.compareTo(BigDecimal.ZERO) > 0).toEqual(true)
   }
+
+  @Test
+  fun `should count only the money each day added`() {
+    val day = TransactionFixtures.DEFAULT_DATE
+    val price = BigDecimal("100")
+    val transactions =
+      listOf(
+        TransactionFixtures.createBuyTransaction(testInstrument, BigDecimal("10"), price, day, commission = BigDecimal.ZERO),
+        TransactionFixtures.createBuyTransaction(testInstrument, BigDecimal("3"), price, day.plusDays(1), commission = BigDecimal.ZERO),
+        TransactionFixtures.createSellTransaction(testInstrument, BigDecimal("5"), price, day.plusDays(1), commission = BigDecimal.ZERO),
+        TransactionFixtures.createSellTransaction(testInstrument, BigDecimal("1"), price, day.plusDays(2), commission = BigDecimal.ZERO),
+        TransactionFixtures.createBuyTransaction(testInstrument, BigDecimal("2"), price, day.plusDays(3), commission = BigDecimal.ZERO),
+      )
+    expect(InvestmentMath.deployedCapital(transactions)).toEqualNumerically(BigDecimal("1200"))
+  }
+
+  @Test
+  fun `should take the most money a position held at once`() {
+    val day = TransactionFixtures.DEFAULT_DATE
+    val price = BigDecimal("100")
+    val transactions =
+      listOf(
+        TransactionFixtures.createBuyTransaction(testInstrument, BigDecimal("12"), price, day.plusDays(2), commission = BigDecimal.ZERO),
+        TransactionFixtures.createBuyTransaction(testInstrument, BigDecimal("10"), price, day, commission = BigDecimal.ZERO),
+        TransactionFixtures.createSellTransaction(testInstrument, BigDecimal("10"), price, day.plusDays(1), commission = BigDecimal.ZERO),
+        TransactionFixtures.createSellTransaction(testInstrument, BigDecimal("2"), price, day.plusDays(3), commission = BigDecimal.ZERO),
+      )
+    expect(InvestmentMath.peakCapital(transactions)).toEqualNumerically(BigDecimal("1200"))
+  }
 }

@@ -5,7 +5,7 @@ import {
   formatPercentChange,
   formatPercentage,
 } from '../utils/formatters'
-import { CHANGE_STEPS } from './daily-profit-calendar'
+import { CHANGE_STEPS } from './change-steps'
 import { MONTH_STEPS } from './monthly-profit'
 
 export interface HeatmapBox<T> {

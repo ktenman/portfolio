@@ -116,7 +116,7 @@ describe('DailyProfitCalendar', () => {
     await clickDay(wrapper, DAY.dec6)
 
     expect(announced(wrapper)).toBe(
-      'Sat 6 Dec 2025, +€1,200.00, +1.21%. Covers 2 days, no daily summary for 5 Dec'
+      'Sat 6 Dec 2025, +€1,200.00, +1.20%. Covers 2 days, no daily summary for 5 Dec'
     )
   })
 
@@ -127,8 +127,8 @@ describe('DailyProfitCalendar', () => {
     await wrapper.find('.calendar-grid').trigger('keydown', { key: 'ArrowDown' })
 
     expect([selectedName(wrapper), announced(wrapper)]).toEqual([
-      'Sat 6 Dec 2025, +€1,200.00, +1.21%',
-      'Sat 6 Dec 2025, +€1,200.00, +1.21%. Covers 2 days, no daily summary for 5 Dec',
+      'Sat 6 Dec 2025, +€1,200.00, +1.20%',
+      'Sat 6 Dec 2025, +€1,200.00, +1.20%. Covers 2 days, no daily summary for 5 Dec',
     ])
   })
 
@@ -215,7 +215,7 @@ describe('DailyProfitCalendar', () => {
     await clickDay(wrapper, DAY.dec9)
 
     expect([selectedName(wrapper), announced(wrapper)]).toEqual([
-      'Tue 9 Dec 2025, +€750.00, +0.76%',
+      'Tue 9 Dec 2025, +€750.00, +0.75%',
       '',
     ])
   })

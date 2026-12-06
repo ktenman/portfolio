@@ -57,8 +57,6 @@ class PortfolioSummaryHistoricalService(
     return map { it.toDto(lookup) }
   }
 
-  private fun PortfolioDailySummary.toDto(lookup: Map<LocalDate, PortfolioDailySummary>): PortfolioSummaryDto {
-    val profitChange24h = lookup[entryDate.minusDays(1)]?.let { totalProfit.subtract(it.totalProfit) }
-    return toSummaryDto(profitChange24h)
-  }
+  private fun PortfolioDailySummary.toDto(lookup: Map<LocalDate, PortfolioDailySummary>): PortfolioSummaryDto =
+    toSummaryDto(lookup[entryDate.minusDays(1)])
 }

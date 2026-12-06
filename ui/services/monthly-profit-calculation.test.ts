@@ -50,10 +50,10 @@ describe('calculation', () => {
         february([
           row('2025-01-31', 0, 1000),
           row('2025-02-01', 100, 1100),
-          row('2025-02-02', 0, 100),
+          row('2025-02-02', 0, 10000),
         ])
       )
-    ).toEqual(['€0.00', '−45.0%', 'loss-4']))
+    ).toEqual(['€0.00', '+8.9%', 'gain-4']))
 
   it('counts a deposit as value, not profit', () =>
     expect(shown(february([row('2025-01-31', 0, 1000), row('2025-02-01', 10, 2010)]))).toEqual([
@@ -62,9 +62,23 @@ describe('calculation', () => {
       'gain-1',
     ]))
 
+  it('counts money sold during a day as earning until the end of that day', () =>
+    expect(shown(february([row('2025-01-31', 0, 1000), row('2025-02-01', 10, 20)]))).toEqual([
+      '+€10.00',
+      '+1.0%',
+      'gain-2',
+    ]))
+
+  it('counts a day with nothing held as unchanged after a full exit', () =>
+    expect(
+      shown(
+        february([row('2025-01-31', 0, 1000), row('2025-02-01', -10, 0), row('2025-02-02', -10, 0)])
+      )
+    ).toEqual(['−€10.00', '−1.0%', 'loss-2']))
+
   it('marks the percentage unavailable for zero, negative and non-finite bases', () => {
     const month = (profit: number, value: number) =>
-      february([row('2025-01-31', 0), row('2025-02-01', profit, value)])
+      february([row('2025-01-31', 0, 0), row('2025-02-01', profit, value)])
     const unavailable = [
       null,
       'gain-1',

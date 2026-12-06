@@ -14,27 +14,8 @@ import {
   monthName,
   monthsBefore,
 } from '../utils/iso-dates'
-import { percentOfPreviousValue, sortSummariesByDateAsc } from './summary-aggregator'
-
-export const CHANGE_STEPS = [0.05, 0.3, 0.75, 1.5]
-export const FLAT_HINT = `under ±${CHANGE_STEPS[0]}%`
-
-const GAIN_STEPS = ['flat', 'gain-1', 'gain-2', 'gain-3', 'gain-4'] as const
-const LOSS_STEPS = ['flat', 'loss-1', 'loss-2', 'loss-3', 'loss-4'] as const
-
-export type ChangeStep = (typeof GAIN_STEPS)[number] | (typeof LOSS_STEPS)[number]
-
-export const STEP_CLASSES: Record<ChangeStep, string> = {
-  'loss-4': 'bg-loss text-surface',
-  'loss-3': 'bg-loss-step-3 text-ink',
-  'loss-2': 'bg-loss-step-2 text-ink',
-  'loss-1': 'bg-loss-step-1 text-ink',
-  flat: 'bg-change-flat text-ink',
-  'gain-1': 'bg-gain-step-1 text-ink',
-  'gain-2': 'bg-gain-step-2 text-ink',
-  'gain-3': 'bg-gain-step-3 text-ink',
-  'gain-4': 'bg-gain text-surface',
-}
+import { CHANGE_STEPS, countOf, stepFor, type ChangeStep } from './change-steps'
+import { dayReturn, sortSummariesByDateAsc } from './summary-aggregator'
 
 interface DayTexts {
   date: string
@@ -84,6 +65,7 @@ interface ExtremeDay {
 }
 
 interface RowChange {
+  previous: PortfolioSummaryDto
   row: PortfolioSummaryDto
   change: number
   covered: number
@@ -116,18 +98,13 @@ export const periodLastDays = (summaries: PortfolioSummaryDto[], lastDay?: strin
 
 const rowChanges = (rows: PortfolioSummaryDto[]): RowChange[] =>
   rows.slice(1).map((row, index) => ({
+    previous: rows[index],
     row,
     change: roundToCents(row.totalProfit - rows[index].totalProfit),
     covered: daysBetween(rows[index].date, row.date),
   }))
 
 const isSingle = ({ covered }: RowChange): boolean => covered === 1
-
-export const stepFor = (percent: number, steps: number[], decimals: number): ChangeStep => {
-  const printed = Number(Math.abs(percent).toFixed(decimals))
-  const reached = steps.filter(step => printed >= step).length
-  return (percent > 0 ? GAIN_STEPS : LOSS_STEPS)[reached]
-}
 
 const stepOf = (change: number, percent: number | null): ChangeStep => {
   if (percent === null) return change === 0 ? 'flat' : 'gain-1'
@@ -194,8 +171,9 @@ const startingDay = (row: PortfolioSummaryDto, isCounted: boolean): UncountedDay
 })
 
 const countedDay = (rowChange: RowChange, rank: string, isOpen: boolean): CountedDay => {
-  const { row, change } = rowChange
-  const percent = percentOfPreviousValue(row.totalValue, change)
+  const { previous, row, change } = rowChange
+  const ratio = dayReturn(previous, row, change)
+  const percent = ratio === null ? null : ratio * 100
   const percentText = percent === null ? [] : [formatPercentChange(percent)]
   return {
     date: row.date,
@@ -240,9 +218,6 @@ const gridOf = (days: CalendarDay[]) => {
   const offset = mondayIndex(days[0].date)
   return { offset, weeks: Math.ceil((offset + days.length) / 7), months: monthsOf(days, offset) }
 }
-
-export const countOf = (counted: { step: ChangeStep }[], side: 'gain' | 'loss' | 'flat'): number =>
-  counted.filter(day => day.step.startsWith(side)).length
 
 export const extremeOf = <T extends { change: number }>(items: T[], sign: 1 | -1): T | null =>
   items.reduce<T | null>((extreme, item) => {

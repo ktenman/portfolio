@@ -6,7 +6,7 @@ import {
 } from '../tests/fixtures'
 import { formatCurrencyChange } from '../utils/formatters'
 import { addDays } from '../utils/iso-dates'
-import { formatPeriodChange, percentOf, periodOn, productOf, samePeriodIn } from './period-profit'
+import { formatPeriodChange, periodOn, samePeriodIn } from './period-profit'
 import { periodYears } from './period-profit-years'
 import { buildWeeklyProfit, weeksByMonth } from './weekly-profit'
 
@@ -65,15 +65,11 @@ describe('weekly profit of the visual fixture', () => {
       'Week 35 · 25 Aug – 31 Aug 2025, +€2,014.09, +1.6%, 11th best of 27 weeks in 2025, ranked by euro profit',
       'Week 1 · 29 Dec 2025 – 4 Jan 2026, to 31 Dec 2025, +€1,601.81, +0.9%, Best of 1 week in 2026, ranked by euro profit',
     ]))
-  it('totals each ISO year from its weeks', () =>
+  it('totals each calendar year as Monthly does', () =>
     expect(periodYears(model).map(y => [y.year, y.text, y.name])).toEqual([
-      ['2026', '0.9%', '2026, to 31 Dec 2025, +€1,601.81, +0.9%'],
-      ['2025', '36.3%', '2025, from 27 Jun, +€42,741.97, +36.3%'],
+      ['2026', '—', '2026, no daily summary yet'],
+      ['2025', '37.6%', '2025, from 27 Jun, +€44,343.78, +37.6%'],
     ]))
-  it('compounds every week to the monthly 2025 total of +37.6%', () =>
-    expect(formatPeriodChange(percentOf(productOf(model.periods.map(w => w.factor))))).toBe(
-      '+37.6%'
-    ))
   it('gives 2025 its 52 weeks and leaves the weeks before the history blank', () => {
     const { slots } = periodYears(model)[1]
     expect([slots.length, slots[24], slots[25]?.key]).toEqual([52, null, '2025-W26'])
@@ -127,6 +123,30 @@ it('withholds a year total that reaches back across New Year', () => {
   expect(periodYears(model).map(y => [y.year, y.text, y.note])).toEqual([
     ['2026', '—', 'Year result unavailable: missing year-end summary'],
     ['2025', '0.1%', ''],
+  ])
+})
+
+it('withholds a year total without its 31 December summary', () => {
+  const model = buildWeeklyProfit([row('2024-12-29', 0), row('2025-01-05', 100)], '2025-01-31')!
+  expect(periodYears(model).map(y => [y.year, y.text, y.note])).toEqual([
+    ['2025', '—', 'Year result unavailable: missing year-end summary'],
+  ])
+})
+
+it('names an open year by the day it reaches', () => {
+  const model = buildWeeklyProfit([row('2025-12-31', 0), row('2026-01-07', 100)], '2026-01-07')!
+  expect(periodYears(model).map(y => [y.year, y.text, y.name])).toEqual([
+    ['2026', '0.1%', '2026, to 7 Jan, +€100.00, +0.1%'],
+  ])
+})
+
+it('keeps the closed year in its row while the open week belongs to it', () => {
+  const model = buildWeeklyProfit(
+    [row('2026-12-30', 0), row('2026-12-31', 1000), row('2027-01-02', 3000)],
+    '2027-01-02'
+  )!
+  expect(periodYears(model).map(y => [y.year, y.text, y.name])).toEqual([
+    ['2026', '1.0%', '2026, from 30 Dec, +€1,000.00, +1.0%'],
   ])
 })
 

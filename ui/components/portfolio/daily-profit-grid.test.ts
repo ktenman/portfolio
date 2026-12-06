@@ -135,7 +135,7 @@ describe('DailyProfitGrid', () => {
       'Wed 3 Dec 2025, −€600.00, −0.60%',
       'Thu 4 Dec 2025, +€20.00, +0.02%',
       'Fri 5 Dec 2025, no daily summary',
-      'Sat 6 Dec 2025, +€1,200.00, +1.21%',
+      'Sat 6 Dec 2025, +€1,200.00, +1.20%',
       'Sun 7 Dec 2025, +€60.00, +0.06%',
       'Mon 8 Dec 2025, −€100.00, −0.10%',
       'Tue 9 Dec 2025, +€700.00, +0.70%',
@@ -203,7 +203,7 @@ describe('DailyProfitGrid', () => {
     expect(wrapper.findAll('[aria-current]')).toHaveLength(1)
     expect(
       selected.map(cell => [cell.attributes('aria-label'), cell.attributes('aria-current')])
-    ).toEqual([['Sat 6 Dec 2025, +€1,200.00, +1.21%', 'true']])
+    ).toEqual([['Sat 6 Dec 2025, +€1,200.00, +1.20%', 'true']])
   })
 
   it.each([

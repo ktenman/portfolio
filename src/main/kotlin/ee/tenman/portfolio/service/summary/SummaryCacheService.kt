@@ -10,7 +10,6 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import java.math.BigDecimal
 import java.time.LocalDate
 
 @Service
@@ -34,18 +33,6 @@ class SummaryCacheService(
   ): Page<PortfolioDailySummary> {
     val pageable = PageRequest.of(page, size, Sort.by("entryDate").descending())
     return portfolioDailySummaryRepository.findAll(pageable)
-  }
-
-  @Transactional(readOnly = true)
-  @Cacheable(
-    value = [SUMMARY_CACHE],
-    key = "'profit-24h-' + #summary.entryDate.toString()",
-    unless = "#result == null",
-  )
-  fun calculate24hProfitChange(summary: PortfolioDailySummary): BigDecimal? {
-    val yesterday = summary.entryDate.minusDays(1)
-    val yesterdaySummary = portfolioDailySummaryRepository.findByEntryDate(yesterday) ?: return null
-    return summary.totalProfit.subtract(yesterdaySummary.totalProfit)
   }
 
   @Transactional(readOnly = true)

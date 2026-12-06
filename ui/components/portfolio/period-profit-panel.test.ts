@@ -70,7 +70,7 @@ describe('PeriodProfitPanel', () => {
   })
 
   it('shows a dash and the note when the percentage is unavailable', () => {
-    const wrapper = mountPanel(february([row('2025-01-31', 0), row('2025-02-01', 100, 100)]))
+    const wrapper = mountPanel(february([row('2025-01-31', 0, 0), row('2025-02-01', 100, 100)]))
 
     expect([
       ...textsOf(wrapper, ['.period-percent', '.period-note']),

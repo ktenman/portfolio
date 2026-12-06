@@ -243,6 +243,7 @@ describe('usePortfolioChart', () => {
         earningsPerDay: 4,
         earningsPerMonth: null as unknown as number,
         totalProfitChange24h: null,
+        totalProfitChange24hPercent: null,
       },
     ])
     const { processedChartData } = usePortfolioChart(summariesWithMissing)

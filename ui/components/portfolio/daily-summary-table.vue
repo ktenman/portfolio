@@ -22,7 +22,6 @@ import { formatDateToString } from '../../composables/use-quick-dates'
 import { useSortableTable } from '../../composables/use-sortable-table'
 import { summaryValueColumns, totalValueColumn } from '../../config/table-columns'
 import type { PortfolioSummaryDto } from '../../models/generated/domain-models'
-import { percentOfPreviousValue } from '../../services/summary-aggregator'
 import {
   formatCurrencyWithSymbol,
   formatDate,
@@ -48,11 +47,8 @@ const format24hChange = (value: number | null) => {
 
 const format24hChangePercentage = (summary: PortfolioSummaryDto) => {
   const change = summary.totalProfitChange24h
-  if (change === null || Math.abs(change) <= 0.01) {
-    return ''
-  }
-  const percent = percentOfPreviousValue(summary.totalValue, change)
-  if (percent === null) {
+  const percent = summary.totalProfitChange24hPercent
+  if (change === null || percent == null || Math.abs(change) <= 0.01) {
     return ''
   }
   return `(${formatSignedPercent(percent)})`
