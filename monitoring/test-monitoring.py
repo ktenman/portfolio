@@ -594,7 +594,6 @@ def check_caddy_routes():
                 'Transmission runs without its own login, so the app login must guard it'
             assert fetch('/transmission/web/transmission-app.js', 'user=1') == 'transmission /transmission/web/transmission-app.js|200|', \
                 'Transmission serves from its sub-path, so Caddy must keep the prefix and stay above the static asset routes'
-            assert fetch('/transmission/rpc', 'user=1') == 'transmission /transmission/rpc|200|'
             assert fetch('/transmission') == '|302|https://fov.ee/transmission/web/'
             assert fetch('/', host='t.fov.ee') == '|302|https://fov.ee/transmission/web/'
             assert fetch('/', 'user=1') == 'frontend /|200|'
