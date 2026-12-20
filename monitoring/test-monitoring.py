@@ -558,8 +558,10 @@ def check_caddy_routes():
         directory = Path(temporary)
         directory.chmod(0o755)
         (directory / 'stubs').write_text(stubs)
+        password = secrets.token_hex(8)
+        hashed = run('docker', 'run', '--rm', CADDY, 'caddy', 'hash-password', '--plaintext', password).stdout.strip()
         (directory / 'Caddyfile').write_text('{\n\tlocal_certs\n\tskip_install_trust\n}\n'
-                                             + (ROOT.parent / 'Caddyfile').read_text())
+                                             + re.sub(r'(?<=estimol )\S+', lambda _: hashed, (ROOT.parent / 'Caddyfile').read_text()))
         network = 'monitoring-caddy-' + uuid.uuid4().hex[:12]
         run('docker', 'network', 'create', network)
         containers = []
@@ -571,9 +573,10 @@ def check_caddy_routes():
                                   .stdout.strip())
             caddy = containers[-1]
 
-            def fetch(path, cookie='user=0', host='fov.ee'):
+            def fetch(path, cookie='user=0', host='fov.ee', user=''):
+                login = ['-u', user] if user else []
                 return run('docker', 'exec', caddy, 'curl', '-s', '--cacert', '/data/caddy/pki/authorities/local/root.crt',
-                           '--resolve', f'{host}:443:127.0.0.1', '-H', f'Cookie: {cookie}',
+                           '--resolve', f'{host}:443:127.0.0.1', '-H', f'Cookie: {cookie}', *login,
                            '-w', '|%{http_code}|%{redirect_url}', f'https://{host}{path}', check=False).stdout
 
             try:
@@ -595,7 +598,10 @@ def check_caddy_routes():
             assert fetch('/transmission/web/transmission-app.js', 'user=1') == 'transmission /transmission/web/transmission-app.js|200|', \
                 'Transmission serves from its sub-path, so Caddy must keep the prefix and stay above the static asset routes'
             assert fetch('/transmission') == '|302|https://fov.ee/transmission/web/'
-            assert fetch('/', host='t.fov.ee') == '|302|https://fov.ee/transmission/web/'
+            assert fetch('/', host='t.fov.ee') == '|401|', \
+                'Transmission runs without its own login, so t.fov.ee must ask for the f.fov.ee password'
+            assert fetch('/transmission/rpc', host='t.fov.ee', user=f'estimol:{password}') == 'transmission /transmission/rpc|200|'
+            assert fetch('/', host='f.fov.ee') == '|401|'
             assert fetch('/', 'user=1') == 'frontend /|200|'
             assert fetch('/calculator') == '|302|https://fov.ee/login?redirect=/calculator'
             assert fetch('/api/calculator') == '|302|https://fov.ee/login?redirect=/api/calculator'
@@ -603,7 +609,7 @@ def check_caddy_routes():
             for container in containers:
                 run('docker', 'rm', '-f', container, check=False)
             run('docker', 'network', 'rm', network, check=False)
-    print('Caddy serves Prometheus, Alertmanager, Grafana and Transmission behind the app login')
+    print('Caddy serves Prometheus, Alertmanager, Grafana and Transmission behind the app login, and t.fov.ee behind the f.fov.ee password')
 
 
 def workflow_step(workflow, name):
