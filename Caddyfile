@@ -35,30 +35,13 @@ f.fov.ee {
 
         # Enable file browsing
         file_server browse {
-            hide .*
+            hide .* incomplete
         }
     }
 }
 
 t.fov.ee {
-    encode gzip
-
-    # Use the actual Docker bridge IP
-    reverse_proxy 172.17.0.1:9091 {
-        header_up Host {http.request.host}
-        header_up X-Real-IP {remote_host}
-        header_up X-Forwarded-For {remote_host}
-        header_up X-Forwarded-Proto {scheme}
-    }
-
-    # Security headers
-    header {
-        X-Frame-Options "SAMEORIGIN"
-        X-Content-Type-Options "nosniff"
-        X-XSS-Protection "1; mode=block"
-        Strict-Transport-Security "max-age=31536000; includeSubDomains"
-        -Server
-    }
+    redir https://fov.ee/transmission/web/
 }
 
 # Main domain and www redirect
@@ -76,7 +59,7 @@ fov.ee {
     }
     redir @http https://fov.ee{uri}
 
-    # Prometheus, Alertmanager and Grafana behind the app login, kept above the static asset routes that catch every *.js
+    # Prometheus, Alertmanager, Grafana and Transmission behind the app login, kept above the static asset routes that catch every *.js
     redir /prometheus /prometheus/
     redir /alertmanager /alertmanager/
     handle /prometheus/* {
@@ -98,6 +81,13 @@ fov.ee {
         route {
             import login
             reverse_proxy grafana:3000
+        }
+    }
+    redir /transmission /transmission/web/
+    handle /transmission/* {
+        route {
+            import login
+            reverse_proxy transmission:9091
         }
     }
 
