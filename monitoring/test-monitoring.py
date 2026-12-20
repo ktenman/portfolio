@@ -552,7 +552,8 @@ def check_caddy_routes():
              ':8083 {\n\t@guest not header Cookie user=1\n\tredir @guest /login?redirect={header.X-Forwarded-Uri}\n\trespond 200\n}\n'
              ':9090 {\n\trespond "prometheus {uri}"\n}\n'
              ':9093 {\n\trespond "alertmanager {uri}"\n}\n'
-             ':3000 {\n\trespond "grafana {uri}"\n}\n')
+             ':3000 {\n\trespond "grafana {uri}"\n}\n'
+             ':9091 {\n\trespond "transmission {uri}"\n}\n')
     with tempfile.TemporaryDirectory() as temporary:
         directory = Path(temporary)
         directory.chmod(0o755)
@@ -563,17 +564,17 @@ def check_caddy_routes():
         run('docker', 'network', 'create', network)
         containers = []
         try:
-            for aliases, config in ((('frontend', 'auth', 'prometheus', 'alertmanager', 'grafana'), 'stubs'), ((), 'Caddyfile')):
+            for aliases, config in ((('frontend', 'auth', 'prometheus', 'alertmanager', 'grafana', 'transmission'), 'stubs'), ((), 'Caddyfile')):
                 flags = [flag for alias in aliases for flag in ('--network-alias', alias)]
                 containers.append(run('docker', 'run', '-d', '--network', network, *flags, '-v', f'{directory}:/test:ro',
                                       CADDY, 'caddy', 'run', '--config', f'/test/{config}', '--adapter', 'caddyfile')
                                   .stdout.strip())
             caddy = containers[-1]
 
-            def fetch(path, cookie='user=0'):
+            def fetch(path, cookie='user=0', host='fov.ee'):
                 return run('docker', 'exec', caddy, 'curl', '-s', '--cacert', '/data/caddy/pki/authorities/local/root.crt',
-                           '--resolve', 'fov.ee:443:127.0.0.1', '-H', f'Cookie: {cookie}',
-                           '-w', '|%{http_code}|%{redirect_url}', f'https://fov.ee{path}', check=False).stdout
+                           '--resolve', f'{host}:443:127.0.0.1', '-H', f'Cookie: {cookie}',
+                           '-w', '|%{http_code}|%{redirect_url}', f'https://{host}{path}', check=False).stdout
 
             try:
                 wait_for(lambda: fetch('/') == '|302|https://fov.ee/login?redirect=/', timeout=30)
@@ -589,6 +590,12 @@ def check_caddy_routes():
             assert fetch('/grafana/public/build/app.js', 'user=1') == 'grafana /grafana/public/build/app.js|200|', \
                 'Grafana serves from its sub-path, so Caddy must keep the prefix and stay above the static asset routes'
             assert fetch('/grafana') == '|302|https://fov.ee/grafana/'
+            assert fetch('/transmission/web/') == '|302|https://fov.ee/login?redirect=/transmission/web/', \
+                'Transmission runs without its own login, so the app login must guard it'
+            assert fetch('/transmission/web/transmission-app.js', 'user=1') == 'transmission /transmission/web/transmission-app.js|200|', \
+                'Transmission serves from its sub-path, so Caddy must keep the prefix and stay above the static asset routes'
+            assert fetch('/transmission') == '|302|https://fov.ee/transmission/web/'
+            assert fetch('/', host='t.fov.ee') == '|302|https://fov.ee/transmission/web/'
             assert fetch('/', 'user=1') == 'frontend /|200|'
             assert fetch('/calculator') == '|302|https://fov.ee/login?redirect=/calculator'
             assert fetch('/api/calculator') == '|302|https://fov.ee/login?redirect=/api/calculator'
@@ -596,7 +603,7 @@ def check_caddy_routes():
             for container in containers:
                 run('docker', 'rm', '-f', container, check=False)
             run('docker', 'network', 'rm', network, check=False)
-    print('Caddy serves Prometheus, Alertmanager and Grafana behind the app login')
+    print('Caddy serves Prometheus, Alertmanager, Grafana and Transmission behind the app login')
 
 
 def workflow_step(workflow, name):

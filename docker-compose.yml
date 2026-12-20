@@ -192,16 +192,32 @@ services:
       - caddy_data:/data
       - caddy_config:/config
       - /srv/torrents:/srv/torrents:ro
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
     depends_on:
       - frontend
+    networks:
+      - default
+      - torrent
     restart: always
     healthcheck:
       test: [ "CMD", "curl", "-f", "http://localhost:80/healthz" ]
       interval: 12s
       timeout: 3s
       retries: 5
+
+  transmission:
+    logging: *logging
+    container_name: transmission
+    image: ghcr.io/linuxserver/transmission:4.1.5-r0-ls376@sha256:1e4550fd5a2ad828a77b80f7ebdebf1d28d1b442f6047a9dd4c307e4a3666a2a
+    environment:
+      PUID: 1000
+      PGID: 1000
+    networks:
+      - torrent
+    volumes:
+      - transmission_config:/config
+      - /srv/torrents:/downloads
+    restart: unless-stopped
+    mem_limit: 256m
 
   cloudflare-bypass-proxy:
     logging: *logging
@@ -594,8 +610,10 @@ volumes:
   alloy_data:
   radio_model:
   radio_recordings:
+  transmission_config:
 
 networks:
   radio:
   auth:
     internal: true
+  torrent:
