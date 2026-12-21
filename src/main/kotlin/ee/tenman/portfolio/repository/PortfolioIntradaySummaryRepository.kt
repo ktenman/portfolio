@@ -14,14 +14,13 @@ interface PortfolioIntradaySummaryRepository : JpaRepository<PortfolioIntradaySu
   @Query(
     """
     INSERT INTO portfolio_intraday_summary
-      (captured_at, platform_key, total_value, xirr_annual_return, total_profit, earnings_per_day, created_at, updated_at, version)
-    VALUES (:capturedAt, :platformKey, :totalValue, :xirrAnnualReturn, :totalProfit, :earningsPerDay, NOW(), NOW(), 0)
+      (captured_at, platform_key, total_value, xirr_annual_return, total_profit, created_at, updated_at, version)
+    VALUES (:capturedAt, :platformKey, :totalValue, :xirrAnnualReturn, :totalProfit, NOW(), NOW(), 0)
     ON CONFLICT (captured_at, platform_key)
     DO UPDATE SET
       total_value = :totalValue,
       xirr_annual_return = :xirrAnnualReturn,
       total_profit = :totalProfit,
-      earnings_per_day = :earningsPerDay,
       updated_at = NOW(),
       version = portfolio_intraday_summary.version + 1
     """,
@@ -33,7 +32,6 @@ interface PortfolioIntradaySummaryRepository : JpaRepository<PortfolioIntradaySu
     totalValue: BigDecimal,
     xirrAnnualReturn: BigDecimal,
     totalProfit: BigDecimal,
-    earningsPerDay: BigDecimal,
   )
 
   @Query(

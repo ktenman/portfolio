@@ -55,7 +55,6 @@ class SummaryServiceCalculationTest : SummaryServiceTestBase() {
 
     expect(summary.totalValue).toEqualNumerically(expectedTotal)
     expect(summary.totalProfit).toEqualNumerically(expectedProfit)
-    expect(summary.earningsPerDay).toEqualNumerically(BigDecimal("23.45"))
   }
 
   @Test

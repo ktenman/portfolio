@@ -7,7 +7,6 @@ import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.PortfolioTransaction
 import ee.tenman.portfolio.dto.IntradaySummaryPointDto
 import ee.tenman.portfolio.model.metrics.PreparedDay
-import ee.tenman.portfolio.model.metrics.PreparedHolding
 import ee.tenman.portfolio.repository.InstrumentMinutePriceRepository
 import ee.tenman.portfolio.repository.InstrumentRepository
 import ee.tenman.portfolio.service.pricing.DailyPriceService
@@ -49,10 +48,10 @@ class IntradaySummaryReplayService(
     val times = replayTimes(days)
     val dates = times.map { it.atZone(clock.zone).toLocalDate() }.distinct()
     val holdings = dailySummaryCalculator.holdingsByPrefix(transactions)
-    val ids = held(transactions, dates, holdings).ifEmpty { instruments.map { it.id } }
+    val prepared = dates.associateWith { date -> PreparedDay(date, holdings(transactions.filter { !it.transactionDate.isAfter(date) })) }
+    val ids = held(prepared.values).ifEmpty { instruments.map { it.id } }
     val changes = CompletableFuture.supplyAsync { instrumentMinutePriceRepository.findPriceChangesAt(ids, times).groupBy { it.capturedAt } }
-    val lookup = dailyPriceService.buildLatestPriceLookup(instruments, dates.flatMap(dailySummaryCalculator::pricedDates))
-    val prepared = dates.associateWith { prepare(transactions, it, lookup, holdings) }
+    val lookup = dailyPriceService.buildLatestPriceLookup(instruments, dates)
     return replay(changes.join(), times, prepared, lookup)
   }
 
@@ -61,13 +60,9 @@ class IntradaySummaryReplayService(
     return timestamps(now.minus(days, ChronoUnit.DAYS), now.truncatedTo(ChronoUnit.MINUTES), bucketSeconds(days))
   }
 
-  private fun held(
-    transactions: List<PortfolioTransaction>,
-    dates: List<LocalDate>,
-    holdings: (List<PortfolioTransaction>) -> List<PreparedHolding>,
-  ): List<Long> =
-    dates
-      .flatMap { date -> holdings(transactions.filter { !it.transactionDate.isAfter(date) }) }
+  private fun held(days: Collection<PreparedDay>): List<Long> =
+    days
+      .flatMap { it.holdings }
       .filter { it.held }
       .map { it.instrument.id }
       .distinct()
@@ -110,11 +105,4 @@ class IntradaySummaryReplayService(
       }
     }
   }
-
-  private fun prepare(
-    transactions: List<PortfolioTransaction>,
-    date: LocalDate,
-    lookup: PriceLookup,
-    holdings: (List<PortfolioTransaction>) -> List<PreparedHolding>,
-  ): PreparedDay = dailySummaryCalculator.prepareDay(transactions.filter { !it.transactionDate.isAfter(date) }, date, lookup, holdings)
 }

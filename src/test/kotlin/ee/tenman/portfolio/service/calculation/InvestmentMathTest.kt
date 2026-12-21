@@ -297,4 +297,19 @@ class InvestmentMathTest {
       )
     expect(InvestmentMath.peakCapital(transactions)).toEqualNumerically(BigDecimal("1200"))
   }
+
+  @Test
+  fun `should compound the annual return into one month of earnings`() {
+    expect(InvestmentMath.earnings(BigDecimal("12345.67"), BigDecimal("0.0789"), 12.0)).toEqualNumerically(BigDecimal("78.377320136478"))
+  }
+
+  @Test
+  fun `should compound the annual return into one day of earnings`() {
+    expect(InvestmentMath.earnings(BigDecimal("12345.67"), BigDecimal("0.0789"), 365.25)).toEqualNumerically(BigDecimal("2.567152331953"))
+  }
+
+  @Test
+  fun `should lose the whole value each period when the annual return is below minus one`() {
+    expect(InvestmentMath.earnings(BigDecimal("1000"), BigDecimal("-1.5"), 12.0)).toEqualNumerically(BigDecimal("-1000"))
+  }
 }

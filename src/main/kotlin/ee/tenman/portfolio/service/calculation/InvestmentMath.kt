@@ -5,6 +5,7 @@ import ee.tenman.portfolio.domain.TransactionType
 import ee.tenman.portfolio.model.FinancialConstants.CALCULATION_SCALE
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlin.math.pow
 
 object InvestmentMath {
   fun remainingCost(
@@ -14,6 +15,15 @@ object InvestmentMath {
   ): BigDecimal {
     val soldShare = soldQuantity.divide(heldQuantity, CALCULATION_SCALE, RoundingMode.HALF_UP)
     return totalCost.multiply(BigDecimal.ONE.subtract(soldShare)).setScale(CALCULATION_SCALE, RoundingMode.HALF_UP)
+  }
+
+  fun earnings(
+    value: BigDecimal,
+    annualReturn: BigDecimal,
+    periodsPerYear: Double,
+  ): BigDecimal {
+    val rate = (1 + annualReturn.toDouble()).coerceAtLeast(0.0).pow(1 / periodsPerYear) - 1
+    return value.multiply(BigDecimal.valueOf(rate)).setScale(CALCULATION_SCALE, RoundingMode.HALF_UP)
   }
 
   fun calculateRealizedProfit(transactions: List<PortfolioTransaction>): BigDecimal = transactions.sumOf(::realizedProfit)

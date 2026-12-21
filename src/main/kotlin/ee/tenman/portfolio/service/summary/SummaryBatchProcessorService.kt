@@ -2,6 +2,7 @@ package ee.tenman.portfolio.service.summary
 
 import ee.tenman.portfolio.domain.PortfolioDailySummary
 import ee.tenman.portfolio.domain.PortfolioTransaction
+import ee.tenman.portfolio.model.metrics.PreparedDay
 import ee.tenman.portfolio.service.pricing.DailyPriceService
 import ee.tenman.portfolio.service.pricing.PriceLookup
 import jakarta.persistence.EntityManager
@@ -33,7 +34,7 @@ class SummaryBatchProcessorService(
     remainder: (LocalDate) -> List<PortfolioDailySummary>? = { null },
   ): List<PortfolioDailySummary> {
     val first = sortedDates.firstOrNull() ?: return emptyList()
-    val from = minOf(dailySummaryCalculator.pricedDates(first).min(), sortedDates.last().minusYears(SHARED_PRICE_YEARS))
+    val from = minOf(first, sortedDates.last().minusYears(SHARED_PRICE_YEARS))
     val holdings = dailySummaryCalculator.holdingsByPrefix(sortedTransactions)
     val soldOut =
       holdings(sortedTransactions).filterNot { it.held }.associate { it.instrument.id to it.transactions.last().transactionDate }
@@ -47,7 +48,7 @@ class SummaryBatchProcessorService(
       ) {
         transactionIndex++
       }
-      val day = dailySummaryCalculator.prepareDay(sortedTransactions.subList(0, transactionIndex), date, priceLookup, holdings)
+      val day = PreparedDay(date, holdings(sortedTransactions.subList(0, transactionIndex)))
       summaries.add(dailySummaryCalculator.calculateFromPrepared(day, priceLookup))
     }
     return summaries
@@ -59,7 +60,7 @@ class SummaryBatchProcessorService(
   ): PortfolioDailySummary {
     if (transactions.isEmpty()) return dailySummaryCalculator.createEmptySummary(date)
     val instruments = transactions.map { it.instrument }.distinct()
-    val priceLookup = dailyPriceService.buildLatestPriceLookup(instruments, dailySummaryCalculator.pricedDates(date))
+    val priceLookup = dailyPriceService.buildLatestPriceLookup(instruments, listOf(date))
     return dailySummaryCalculator.calculateFromTransactions(transactions, date, priceLookup)
   }
 
@@ -80,7 +81,7 @@ class SummaryBatchProcessorService(
     batchSize: Int = 30,
   ): Int {
     val first = dates.minOrNull() ?: return 0
-    val priceLookup = buildPriceLookup(allTransactions, dailySummaryCalculator.pricedDates(first).min(), dates.max(), emptyMap())
+    val priceLookup = buildPriceLookup(allTransactions, first, dates.max(), emptyMap())
     return dates.chunked(batchSize).sumOf { batch ->
       processBatchWithTransactions(batch, allTransactions, priceLookup)
     }

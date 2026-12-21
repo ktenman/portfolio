@@ -30,7 +30,6 @@ class PortfolioIntradaySummaryRepositoryIT {
       BigDecimal(totalValue),
       BigDecimal("0.1857"),
       BigDecimal("42.5"),
-      BigDecimal("1.25"),
     )
   }
 
