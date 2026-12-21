@@ -5,6 +5,7 @@ import ee.tenman.portfolio.domain.PortfolioTransaction
 import ee.tenman.portfolio.model.metrics.PortfolioMetrics
 import ee.tenman.portfolio.model.metrics.PreparedDay
 import ee.tenman.portfolio.model.metrics.PreparedHolding
+import ee.tenman.portfolio.service.calculation.InvestmentMath
 import ee.tenman.portfolio.service.calculation.InvestmentMetricsService
 import ee.tenman.portfolio.service.calculation.XirrCalculationService
 import ee.tenman.portfolio.service.pricing.PriceLookup
@@ -12,7 +13,6 @@ import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
-import java.time.temporal.ChronoUnit
 
 @Component
 class DailySummaryCalculator(
@@ -23,20 +23,7 @@ class DailySummaryCalculator(
     transactions: List<PortfolioTransaction>,
     date: LocalDate,
     priceLookup: PriceLookup? = null,
-  ): PortfolioDailySummary = calculateFromPrepared(prepareDay(transactions, date, priceLookup, ::prepareHoldings), priceLookup)
-
-  fun prepareDay(
-    transactions: List<PortfolioTransaction>,
-    date: LocalDate,
-    priceLookup: PriceLookup?,
-    holdings: (List<PortfolioTransaction>) -> List<PreparedHolding>,
-  ): PreparedDay =
-    PreparedDay(
-      date = date,
-      baselineProfit = calculateBaselineProfit(transactions, baselineDate(date), priceLookup, holdings),
-      trailingDays = trailingDays(transactions, date),
-      holdings = holdings(transactions),
-    )
+  ): PortfolioDailySummary = calculateFromPrepared(PreparedDay(date, prepareHoldings(transactions)), priceLookup)
 
   fun holdingsByPrefix(sortedTransactions: List<PortfolioTransaction>): (List<PortfolioTransaction>) -> List<PreparedHolding> {
     val prepared =
@@ -63,8 +50,6 @@ class DailySummaryCalculator(
     return buildSummary(day, metrics)
   }
 
-  fun pricedDates(date: LocalDate): List<LocalDate> = listOf(date, baselineDate(date))
-
   fun shouldReuseYesterday(
     yesterdaySummary: PortfolioDailySummary,
     todaySummary: PortfolioDailySummary,
@@ -84,49 +69,27 @@ class DailySummaryCalculator(
   private fun prepareHoldings(transactions: List<PortfolioTransaction>): List<PreparedHolding> =
     investmentMetricsService.prepareHoldings(transactions.groupBy { it.instrument })
 
-  private fun calculateBaselineProfit(
-    transactions: List<PortfolioTransaction>,
-    baselineDate: LocalDate,
-    priceLookup: PriceLookup?,
-    holdings: (List<PortfolioTransaction>) -> List<PreparedHolding>,
-  ): BigDecimal {
-    val earlier = transactions.filter { !it.transactionDate.isAfter(baselineDate) }
-    if (earlier.isEmpty()) return BigDecimal.ZERO
-    return investmentMetricsService.valuePortfolio(holdings(earlier), baselineDate, priceLookup).totalProfit
-  }
-
-  private fun baselineDate(date: LocalDate): LocalDate = date.minusDays(TRAILING_WINDOW_DAYS)
-
-  private fun trailingDays(
-    transactions: List<PortfolioTransaction>,
-    date: LocalDate,
-  ): Long {
-    val first = transactions.minOfOrNull { it.transactionDate } ?: date
-    return ChronoUnit.DAYS.between(first, date).coerceIn(1, TRAILING_WINDOW_DAYS)
-  }
-
   private fun buildSummary(
     day: PreparedDay,
     metrics: PortfolioMetrics,
   ): PortfolioDailySummary {
     val date = day.date
-    val earningsPerDay =
-      metrics.totalProfit.subtract(day.baselineProfit).divide(BigDecimal(day.trailingDays), CALCULATION_SCALE, RoundingMode.HALF_UP)
     val xirr = xirrCalculationService.calculateAdjustedXirr(metrics.xirrCashFlows, date, day::xirrSchedule)
-    val xirrBigDecimal = xirr?.let { BigDecimal(it) } ?: BigDecimal.ZERO
+    val xirrBigDecimal = (xirr?.let { BigDecimal(it) } ?: BigDecimal.ZERO).setScale(CALCULATION_SCALE, RoundingMode.HALF_UP)
+    val totalValue = metrics.totalValue.setScale(CALCULATION_SCALE, RoundingMode.HALF_UP)
     return PortfolioDailySummary(
       entryDate = date,
-      totalValue = metrics.totalValue.setScale(CALCULATION_SCALE, RoundingMode.HALF_UP),
-      xirrAnnualReturn = xirrBigDecimal.setScale(CALCULATION_SCALE, RoundingMode.HALF_UP),
+      totalValue = totalValue,
+      xirrAnnualReturn = xirrBigDecimal,
       realizedProfit = metrics.realizedProfit.setScale(CALCULATION_SCALE, RoundingMode.HALF_UP),
       unrealizedProfit = metrics.unrealizedProfit.setScale(CALCULATION_SCALE, RoundingMode.HALF_UP),
       totalProfit = metrics.totalProfit.setScale(CALCULATION_SCALE, RoundingMode.HALF_UP),
-      earningsPerDay = earningsPerDay.setScale(CALCULATION_SCALE, RoundingMode.HALF_UP),
+      earningsPerDay = InvestmentMath.earnings(totalValue, xirrBigDecimal, DAYS_PER_YEAR).setScale(CALCULATION_SCALE, RoundingMode.HALF_UP),
     )
   }
 
   companion object {
-    private const val TRAILING_WINDOW_DAYS = 365L
+    private const val DAYS_PER_YEAR = 365.25
     private const val CALCULATION_SCALE = 10
     private const val RECENT_PREFIXES = 2
     private const val LOAD_FACTOR = 0.75f

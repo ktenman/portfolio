@@ -13,18 +13,6 @@ import java.time.LocalDate
 
 class SummaryServiceCurrentDayTest : SummaryServiceTestBase() {
   @Test
-  fun `getCurrentDaySummary should always reflect current instrument data`() {
-    val testTransaction = createBuyTransaction(BigDecimal("793.00"), BigDecimal("29.81"), testDate.minusDays(30))
-    every { transactionService.getAllTransactions() } returns listOf(testTransaction)
-    stubMetrics(testDate, BigDecimal("21870.94"), BigDecimal("-1762.39"))
-
-    val summary = summaryService.getCurrentDaySummary()
-
-    expect(summary.totalProfit).toEqualNumerically(BigDecimal("-1762.39"))
-    expect(summary.earningsPerDay).toEqualNumerically(BigDecimal("-58.7463333333"))
-  }
-
-  @Test
   fun `getCurrentDaySummary should reflect xirr from instruments`() {
     val testTransaction = createBuyTransaction(BigDecimal("10"), BigDecimal("50.00"), testDate.minusDays(30))
     every { transactionService.getAllTransactions() } returns listOf(testTransaction)
@@ -49,20 +37,8 @@ class SummaryServiceCurrentDayTest : SummaryServiceTestBase() {
 
     expect(result.totalValue).toEqualNumerically(BigDecimal("1200.00"))
     expect(result.totalProfit).toEqualNumerically(BigDecimal("200.00"))
-    expect(result.earningsPerDay).toEqualNumerically(BigDecimal("40"))
+    expect(result.earningsPerDay).toEqualNumerically(BigDecimal("0.2528760570"))
     verify { transactionService.getAllTransactions(listOf("LIGHTYEAR")) }
-  }
-
-  @Test
-  fun `getCurrentDaySummary subtracts the profit held one year earlier for a portfolio older than a year`() {
-    val testTransaction = createBuyTransaction(BigDecimal("10"), BigDecimal("50.00"), testDate.minusDays(400))
-    every { transactionService.getAllTransactions() } returns listOf(testTransaction)
-    stubMetrics(testDate, BigDecimal("21870.94"), BigDecimal("-1762.39"))
-    stubMetrics(testDate.minusDays(365), BigDecimal.ZERO, BigDecimal("1000"))
-
-    val summary = summaryService.getCurrentDaySummary()
-
-    expect(summary.earningsPerDay).toEqualNumerically(BigDecimal("-7.5681917808"))
   }
 
   @Test

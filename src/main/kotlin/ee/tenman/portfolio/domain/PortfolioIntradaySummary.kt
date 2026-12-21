@@ -19,6 +19,4 @@ class PortfolioIntradaySummary(
   val xirrAnnualReturn: BigDecimal,
   @Column(name = "total_profit", nullable = false)
   val totalProfit: BigDecimal,
-  @Column(name = "earnings_per_day", nullable = false)
-  val earningsPerDay: BigDecimal,
 ) : BaseEntity()

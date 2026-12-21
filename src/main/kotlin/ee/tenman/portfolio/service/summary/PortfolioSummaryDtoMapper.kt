@@ -6,10 +6,11 @@ import ee.tenman.portfolio.domain.PortfolioIntradaySummary
 import ee.tenman.portfolio.dto.IntradaySummaryPointDto
 import ee.tenman.portfolio.dto.PortfolioSummaryDto
 import ee.tenman.portfolio.model.FinancialConstants.CALCULATION_SCALE
+import ee.tenman.portfolio.service.calculation.InvestmentMath
 import java.math.BigDecimal
 import java.time.Instant
 
-private val DAYS_PER_MONTH = BigDecimal(365.25 / 12)
+private const val MONTHS_PER_YEAR = 12.0
 
 fun PortfolioDailySummary.toSummaryDto(previous: PortfolioDailySummary? = null) =
   PortfolioSummaryDto(
@@ -20,7 +21,7 @@ fun PortfolioDailySummary.toSummaryDto(previous: PortfolioDailySummary? = null) 
     unrealizedProfit = unrealizedProfit,
     totalProfit = totalProfit,
     earningsPerDay = earningsPerDay,
-    earningsPerMonth = earningsPerDay.multiply(DAYS_PER_MONTH),
+    earningsPerMonth = InvestmentMath.earnings(totalValue, xirrAnnualReturn, MONTHS_PER_YEAR),
     totalProfitChange24h = previous?.let { totalProfit.subtract(it.totalProfit) },
     totalProfitChange24hPercent = previous?.let { dayPercent(it) },
   )
@@ -38,7 +39,7 @@ fun PortfolioIntradaySummary.toIntradayPointDto() =
     totalValue = totalValue,
     xirrAnnualReturn = xirrAnnualReturn,
     totalProfit = totalProfit,
-    earningsPerMonth = earningsPerDay.multiply(DAYS_PER_MONTH),
+    earningsPerMonth = InvestmentMath.earnings(totalValue, xirrAnnualReturn, MONTHS_PER_YEAR),
   )
 
 fun PortfolioDailySummary.toIntradayPointDto(capturedAt: Instant) =
@@ -47,5 +48,5 @@ fun PortfolioDailySummary.toIntradayPointDto(capturedAt: Instant) =
     totalValue = totalValue,
     xirrAnnualReturn = xirrAnnualReturn,
     totalProfit = totalProfit,
-    earningsPerMonth = earningsPerDay.multiply(DAYS_PER_MONTH),
+    earningsPerMonth = InvestmentMath.earnings(totalValue, xirrAnnualReturn, MONTHS_PER_YEAR),
   )

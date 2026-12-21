@@ -28,8 +28,6 @@ data class PreparedHolding(
 
 data class PreparedDay(
   val date: LocalDate,
-  val baselineProfit: BigDecimal,
-  val trailingDays: Long,
   val holdings: List<PreparedHolding>,
 ) {
   private var schedule: XirrSchedule? = null

@@ -37,7 +37,6 @@ class IntradaySummaryService(
       totalValue = summary.totalValue,
       xirrAnnualReturn = summary.xirrAnnualReturn,
       totalProfit = summary.totalProfit,
-      earningsPerDay = summary.earningsPerDay,
     )
   }
 

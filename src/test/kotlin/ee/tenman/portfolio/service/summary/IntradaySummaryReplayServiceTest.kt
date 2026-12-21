@@ -136,33 +136,12 @@ class IntradaySummaryReplayServiceTest {
   }
 
   @Test
-  fun `should switch transaction eligibility and earnings age at Tallinn midnight`() {
+  fun `should switch transaction eligibility at Tallinn midnight`() {
     val trades = listOf(buy(LocalDate.of(2026, 9, 19)), buy(LocalDate.of(2026, 9, 21), "5"))
     val service = service(listOf(price("2026-09-20T20:40:00Z", "110")), trades, "2026-09-20T21:10:56Z")
     val points = service.getPoints(1, selection)
     expect(points.first().totalValue).toEqualNumerically(BigDecimal("1100"))
-    expect(points.first().earningsPerMonth).toEqualNumerically(BigDecimal("3043.75"))
     expect(points.last().totalValue).toEqualNumerically(BigDecimal("1650"))
-    expect(points.last().earningsPerMonth).toEqualNumerically(BigDecimal("2282.8125"))
-  }
-
-  @Test
-  fun `should advance the daily annual baseline at Tallinn midnight`() {
-    val dailyPrices =
-      listOf(
-      DailyPricePoint(1L, LocalDate.of(2025, 9, 20), BigDecimal("110")),
-      DailyPricePoint(1L, LocalDate.of(2025, 9, 21), BigDecimal("120")),
-    )
-    val service =
-      service(
-      listOf(price("2026-09-20T20:40:00Z", "130")),
-      listOf(buy(LocalDate.of(2025, 9, 1))),
-      "2026-09-20T21:10:56Z",
-      dailyPrices,
-    )
-    val points = service.getPoints(1, selection)
-    expect(points.first().earningsPerMonth).toEqualNumerically(BigDecimal("16.67808219240625"))
-    expect(points.last().earningsPerMonth).toEqualNumerically(BigDecimal("8.33904109468125"))
   }
 
   @ParameterizedTest
@@ -191,13 +170,12 @@ class IntradaySummaryReplayServiceTest {
   }
 
   @Test
-  fun `should match the canonical calculator including the daily annual baseline`() {
+  fun `should match the canonical calculator`() {
     val date = LocalDate.of(2026, 9, 21)
     val trades = listOf(buy(date.minusDays(400)))
-    val dailyPrices = listOf(DailyPricePoint(1L, date.minusDays(365), BigDecimal("110")))
-    val service = service(listOf(price("2026-09-21T12:20:00Z", "130")), trades, dailyPrices = dailyPrices)
+    val service = service(listOf(price("2026-09-21T12:20:00Z", "130")), trades)
     val point = service.getPoints(1, selection).last()
-    val lookup = PriceLookup(dailyPrices).pinnedAt(date, mapOf(1L to BigDecimal("130")))
+    val lookup = PriceLookup(emptyList()).pinnedAt(date, mapOf(1L to BigDecimal("130")))
     val summary = calculator(clock()).calculateFromTransactions(trades, date, lookup)
     expect(point.totalValue).toEqualNumerically(summary.totalValue)
     expect(point.totalProfit).toEqualNumerically(BigDecimal("300"))
@@ -219,7 +197,6 @@ class IntradaySummaryReplayServiceTest {
         summary.totalValue,
         summary.xirrAnnualReturn,
         summary.totalProfit,
-        summary.earningsPerDay,
       )
     expect(point).toEqual(stored.toIntradayPointDto())
   }

@@ -36,7 +36,7 @@ class IntradaySummaryServiceTest {
   fun `should truncate the capture timestamp to the minute when recording a summary`() {
     val capturedAt = slot<Instant>()
     every {
-      portfolioIntradaySummaryRepository.upsert(capture(capturedAt), any(), any(), any(), any(), any())
+      portfolioIntradaySummaryRepository.upsert(capture(capturedAt), any(), any(), any(), any())
     } just runs
 
     service.record(summary())
@@ -45,33 +45,21 @@ class IntradaySummaryServiceTest {
   }
 
   @Test
-  fun `should record the daily earnings rate rather than the monthly rate`() {
-    val earningsPerDay = slot<BigDecimal>()
-    every {
-      portfolioIntradaySummaryRepository.upsert(any(), any(), any(), any(), any(), capture(earningsPerDay))
-    } just runs
-
-    service.record(summary())
-
-    expect(earningsPerDay.captured).toEqualNumerically(BigDecimal("3.25"))
-  }
-
-  @Test
   fun `should record the whole portfolio key when no platform is given`() {
-    every { portfolioIntradaySummaryRepository.upsert(any(), any(), any(), any(), any(), any()) } just runs
+    every { portfolioIntradaySummaryRepository.upsert(any(), any(), any(), any(), any()) } just runs
 
     service.record(summary())
 
-    verify { portfolioIntradaySummaryRepository.upsert(any(), "", any(), any(), any(), any()) }
+    verify { portfolioIntradaySummaryRepository.upsert(any(), "", any(), any(), any()) }
   }
 
   @Test
   fun `should record the platform key of the platform the summary belongs to`() {
-    every { portfolioIntradaySummaryRepository.upsert(any(), any(), any(), any(), any(), any()) } just runs
+    every { portfolioIntradaySummaryRepository.upsert(any(), any(), any(), any(), any()) } just runs
 
     service.record(summary(), Platform.LIGHTYEAR_BUSINESS)
 
-    verify { portfolioIntradaySummaryRepository.upsert(any(), "LIGHTYEAR_BUSINESS", any(), any(), any(), any()) }
+    verify { portfolioIntradaySummaryRepository.upsert(any(), "LIGHTYEAR_BUSINESS", any(), any(), any()) }
   }
 
   @Test
@@ -117,7 +105,7 @@ class IntradaySummaryServiceTest {
 
     val points = service.getPoints(TimeRange.ONE_DAY, null)
 
-    expect(points.single().earningsPerMonth).toEqualNumerically(BigDecimal("98.921875"))
+    expect(points.single().earningsPerMonth).toEqualNumerically(BigDecimal("14.2956625822"))
   }
 
   @Test
@@ -204,7 +192,6 @@ class IntradaySummaryServiceTest {
       totalValue = BigDecimal("1000.00"),
       xirrAnnualReturn = BigDecimal("0.1857"),
       totalProfit = BigDecimal("250.00"),
-      earningsPerDay = BigDecimal("3.25"),
     )
 
   private fun summary() =
