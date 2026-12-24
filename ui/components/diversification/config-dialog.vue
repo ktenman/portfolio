@@ -109,7 +109,6 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  export: []
   import: [data: CachedState]
 }>()
 
@@ -168,7 +167,6 @@ const downloadConfig = () => {
   link.click()
   document.body.removeChild(link)
   URL.revokeObjectURL(url)
-  emit('export')
   close()
 }
 

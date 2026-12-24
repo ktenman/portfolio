@@ -80,15 +80,15 @@
 
 <script lang="ts" setup>
 import { computed, defineAsyncComponent, toRef, useTemplateRef } from 'vue'
-import { useIntersectionObserver, useLocalStorage } from '@vueuse/core'
-import { STORAGE_KEYS } from '../../constants'
+import { useIntersectionObserver } from '@vueuse/core'
 import AppButton from '../shared/app-button.vue'
 import BreakdownBars from '../shared/breakdown-bars.vue'
 import ViewSwitch from '../shared/view-switch.vue'
 import SearchInput from '../shared/search-input.vue'
 import { useHoldingsSearch } from '../../composables/use-holdings-search'
+import { useSetting } from '../../composables/use-setting'
 import { formatHoldingPercentage } from '../../utils/formatters'
-import type { AllocationDto } from '../../models/generated/domain-models'
+import { SettingName, type AllocationDto } from '../../models/generated/domain-models'
 import {
   compareBreakdown,
   optionsForView,
@@ -146,14 +146,11 @@ const TABS: readonly Tab[] = [
   },
 ]
 
-const activeTab = useLocalStorage<keyof Breakdowns>(
-  STORAGE_KEYS.DIVERSIFICATION_BREAKDOWN_TAB,
-  'industries'
-)
+const activeTab = useSetting<keyof Breakdowns>(SettingName.DIVERSIFICATION_BREAKDOWN_TAB)
 
-const compare = useLocalStorage(STORAGE_KEYS.BENCHMARK_COMPARE, true)
+const compare = useSetting<boolean>(SettingName.BENCHMARK_COMPARE)
 
-const view = useLocalStorage<BreakdownView>(STORAGE_KEYS.DIVERSIFICATION_BREAKDOWN_VIEW, 'bars')
+const view = useSetting<BreakdownView>(SettingName.DIVERSIFICATION_BREAKDOWN_VIEW)
 
 const compared = computed(() => compare.value && props.benchmark !== null)
 

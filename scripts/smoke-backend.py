@@ -113,7 +113,9 @@ def writes(base):
     yield from trades(base, instrument_id)
     yield 'DELETE /api/instruments/id', call(base, 'DELETE', f'/api/instruments/{instrument_id}')[0], 204
     yield 'PUT /api/preferences', call(base, 'PUT', '/api/preferences', {'theme': 'DARK'})[0], 204
-    yield 'GET /api/preferences', call(base, 'GET', '/api/preferences')[0], 200
+    yield 'PUT /api/preferences/settings', call(base, 'PUT', '/api/preferences/settings/SUMMARY_PLATFORMS', ['LHV'])[0], 204
+    status, saved = call(base, 'GET', '/api/preferences')
+    yield 'GET /api/preferences', saved['settings'] if status == 200 else status, {'SUMMARY_PLATFORMS': ['LHV']}
     yield 'DELETE /api/etf-breakdown/cache', call(base, 'DELETE', '/api/etf-breakdown/cache')[0], 200
 
 

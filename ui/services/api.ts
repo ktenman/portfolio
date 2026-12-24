@@ -37,6 +37,7 @@ import {
   type Station,
   type RecordingSummary,
   type TranscriptSection,
+  type SettingName,
   type Theme,
   type UserPreferenceDto,
   type IntradaySummaryPointDto,
@@ -173,7 +174,7 @@ export const diversificationService = {
     ),
 
   getConfig: () =>
-    httpClient.get<CachedState>(`${API_ENDPOINTS.DIVERSIFICATION}/config`).catch(() => null),
+    httpClient.get<CachedState | undefined>(`${API_ENDPOINTS.DIVERSIFICATION}/config`),
 
   saveConfig: (config: CachedState) =>
     httpClient.put<CachedState>(`${API_ENDPOINTS.DIVERSIFICATION}/config`, config),
@@ -297,6 +298,8 @@ export const radioService = {
 export const preferencesService = {
   get: () => httpClient.get<UserPreferenceDto>(API_ENDPOINTS.PREFERENCES),
   save: (theme: Theme) => httpClient.put<void>(API_ENDPOINTS.PREFERENCES, { theme }),
+  saveSetting: (name: SettingName, value: unknown) =>
+    httpClient.put<void>(`${API_ENDPOINTS.PREFERENCES}/settings/${name}`, value),
 }
 
 export const liveUpdatesService = {

@@ -1,8 +1,9 @@
 import { computed } from 'vue'
-import { useLocalStorage } from '@vueuse/core'
 import { useRoute, useRouter } from 'vue-router'
+import { SettingName } from '../models/generated/domain-models'
 import type { City } from '../utils/poff'
 import { SORTS, type FilmSort } from '../utils/poff-films'
+import { useSetting } from './use-setting'
 
 export const CITIES: City[] = ['Tallinn', 'Tartu']
 
@@ -23,12 +24,9 @@ export const usePoffFilters = () => {
       get: () => route.query[key] === '1',
       set: (on: boolean) => set(key, on ? '1' : undefined),
     })
-  const remembered = useLocalStorage<City>('poff-city', 'Tallinn')
+  const remembered = useSetting<City>(SettingName.POFF_CITY, CITIES)
   const city = computed({
-    get: (): City =>
-      CITIES.find(c => c.toLowerCase() === route.query.city) ??
-      CITIES.find(c => c === remembered.value) ??
-      'Tallinn',
+    get: (): City => CITIES.find(c => c.toLowerCase() === route.query.city) ?? remembered.value,
     set: (city: City) => {
       remembered.value = city
       set('city', city.toLowerCase())

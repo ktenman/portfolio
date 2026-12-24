@@ -1,12 +1,16 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import { Chart, type ChartConfiguration } from 'chart.js'
 import PortfolioChart from './portfolio-chart.vue'
 import { CHART_COLORS, CHART_COLORS_DARK } from '../../constants/chart-colors'
 import { useTheme } from '../../composables/use-theme'
 import { STORAGE_KEYS } from '../../constants'
+import { SettingName } from '../../models/generated/domain-models'
+import { preferencesService } from '../../services/api'
 import { rangeExtremes } from '../../plugins/chart'
+
+vi.mock('../../services/api', () => ({ preferencesService: { saveSetting: vi.fn() } }))
 
 vi.mock('chart.js', async importOriginal => {
   const actual = await importOriginal<typeof import('chart.js')>()
@@ -288,6 +292,18 @@ describe('PortfolioChart', () => {
       await nextTick()
 
       expect(localStorage.getItem(STORAGE_KEYS.SUMMARY_CHART_HIDDEN)).toBe('[]')
+    })
+
+    it('should save a series hidden from the legend', async () => {
+      await createWrapper()
+
+      chartOptions().plugins.legend.onClick(null, { datasetIndex: 2 })
+      await flushPromises()
+
+      expect(preferencesService.saveSetting).toHaveBeenCalledWith(
+        SettingName.SUMMARY_HIDDEN_SERIES,
+        ['xirrAnnualReturn']
+      )
     })
 
     it('should redraw every series in its dark counterpart when the scheme turns dark', async () => {

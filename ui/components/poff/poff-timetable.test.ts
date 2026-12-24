@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, shallowMount } from '@vue/test-utils'
 import { ApiError } from '../../models/api-error'
-import { poffService } from '../../services/api'
+import { SettingName } from '../../models/generated/domain-models'
+import { poffService, preferencesService } from '../../services/api'
 import { renderWithProviders } from '../../tests/test-utils'
 import PoffRating from './poff-rating.vue'
 import PoffTimetable from './poff-timetable.vue'
 import { poffCatalogue } from './poff-fixture'
 
-vi.mock('../../services/api', () => ({ poffService: { catalogue: vi.fn() } }))
+vi.mock('../../services/api', () => ({
+  poffService: { catalogue: vi.fn() },
+  preferencesService: { saveSetting: vi.fn() },
+}))
 vi.mock('../../composables/use-auth-state', async () => {
   const { ref } = await import('vue')
   return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
@@ -224,9 +228,27 @@ describe('PoffTimetable', () => {
     expect(localStorage.getItem('poff-city')).toBe('Tartu')
   })
 
+  it('saves the chosen city', async () => {
+    const wrapper = await mount()
+    await choose(wrapper, 'Tartu')
+    await choose(wrapper, 'Tallinn')
+    await flushPromises()
+    expect(preferencesService.saveSetting).toHaveBeenLastCalledWith(
+      SettingName.POFF_CITY,
+      'Tallinn'
+    )
+  })
+
   it('opens on the remembered city', async () => {
     localStorage.setItem('poff-city', 'Tartu')
     expect(titles(await mount())).toEqual(['Tüdruk ilma nimeta'])
+  })
+
+  it('opens on Tallinn when the remembered city is not offered', async () => {
+    localStorage.setItem('poff-city', 'Narva')
+    expect((await mount()).find('[data-testid="poff-band"]').text()).toBe(
+      'Tue 10 Nov · 7 screenings in Tallinn'
+    )
   })
 
   it('says when a day has no screenings', async () => {

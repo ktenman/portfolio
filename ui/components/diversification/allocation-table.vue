@@ -30,15 +30,12 @@
         </label>
         <div class="input-group input-group-sm">
           <span class="input-group-text">€</span>
-          <input
-            :value="totalInvestment"
-            type="number"
+          <number-input
+            :model-value="totalInvestment"
             class="form-control"
-            min="0"
             step="1000"
             placeholder="10000"
-            @input="onTotalInvestmentChange"
-            @wheel="blurOnWheel"
+            @update:model-value="emit('update:totalInvestment', $event)"
           />
         </div>
       </div>
@@ -90,7 +87,7 @@
         v-for="(allocation, index) in allocations"
         :key="index"
         :allocation="allocation"
-        :available-etfs="availableEtfsForRow(index)"
+        :available-etfs="availableEtfsForRow(allocation)"
         :total-investment="totalInvestment"
         :disable-remove="allocations.length <= 1"
         :fund-currency="getEtfFundCurrency(allocation.instrumentId)"
@@ -212,21 +209,28 @@
             <th style="width: 50px"></th>
           </tr>
         </thead>
-        <tbody>
+        <tbody ref="rows">
           <tr
-            v-for="allocation in sortedAllocations"
-            :key="allocation.instrumentId || getOriginalIndex(allocation)"
+            v-for="{ allocation, index } in sortedRows"
+            :key="allocation.instrumentId || `empty-${index}`"
           >
             <td>
               <select
                 :value="allocation.instrumentId"
                 class="form-select form-select-sm"
                 :title="getEtfName(allocation.instrumentId)"
-                @change="onInstrumentChange(getOriginalIndex(allocation), $event)"
+                @change="onInstrumentChange(index, $event)"
               >
                 <option :value="0" disabled>Select ETF</option>
                 <option
-                  v-for="etf in availableEtfsForRow(getOriginalIndex(allocation))"
+                  v-if="allocation.instrumentId && !getEtfName(allocation.instrumentId)"
+                  :value="allocation.instrumentId"
+                  disabled
+                >
+                  Not available
+                </option>
+                <option
+                  v-for="etf in availableEtfsForRow(allocation)"
                   :key="etf.instrumentId"
                   :value="etf.instrumentId"
                   :title="etf.name"
@@ -255,15 +259,14 @@
               </span>
             </td>
             <td>
-              <input
-                :value="allocation.value"
-                type="number"
+              <number-input
+                :model-value="allocation.value"
                 class="form-control form-control-sm"
-                min="0"
                 max="100"
                 step="0.1"
-                @input="onValueChange(getOriginalIndex(allocation), $event)"
-                @wheel="blurOnWheel"
+                @update:model-value="
+                  updateAllocationAtIndex(index, { ...allocation, value: $event })
+                "
               />
             </td>
             <td v-if="showActionColumns" class="text-[0.875em]">
@@ -291,7 +294,8 @@
                 class="remove-btn"
                 aria-label="Remove allocation"
                 :disabled="allocations.length <= 1"
-                @click="$emit('remove', getOriginalIndex(allocation))"
+                @mousedown.prevent="($event.currentTarget as HTMLElement).focus()"
+                @click="$emit('remove', index)"
               >
                 &times;
               </button>
@@ -379,8 +383,8 @@
 </template>
 
 <script lang="ts" setup>
-import { computed } from 'vue'
-import { blurOnWheel } from '../../utils/dom'
+import { computed, useTemplateRef } from 'vue'
+import { useActiveElement } from '@vueuse/core'
 import { formatTer, formatReturn, formatCurrencyWithSymbol } from '../../utils/formatters'
 import { formatPlatformName } from '../../utils/platform-utils'
 import { formatTickerSymbol } from '../../utils/ticker-symbol'
@@ -388,10 +392,12 @@ import { useSortableTable } from '../../composables/use-sortable-table'
 import { useAllocationCalculations } from '../../composables/use-allocation-calculations'
 import AllocationCard from './allocation-card.vue'
 import CurrencyFlag from '../shared/currency-flag.vue'
+import NumberInput from '../shared/number-input.vue'
 import SpinnerRing from '../shared/spinner-ring.vue'
 import type { AllocationInput, AllocationProps, ActionDisplayMode } from './types'
 
 interface AllocationWithData extends AllocationInput {
+  index: number
   symbol: string
   name: string
   price: number | null
@@ -459,17 +465,17 @@ const totalAllocation = computed(() =>
 
 const isValidTotal = computed(() => Math.abs(totalAllocation.value - 100) < 0.1)
 
-const availableEtfsForRow = (rowIndex: number) => {
-  const selectedIds = props.allocations
-    .filter((_, i) => i !== rowIndex)
-    .map(a => a.instrumentId)
-    .filter(id => id > 0)
-  return props.availableEtfs.filter(etf => !selectedIds.includes(etf.instrumentId))
-}
+const takenIds = computed(() => new Set(props.allocations.map(a => a.instrumentId)))
+
+const availableEtfsForRow = (row: AllocationInput) =>
+  props.availableEtfs.filter(
+    ({ instrumentId }) => instrumentId === row.instrumentId || !takenIds.value.has(instrumentId)
+  )
 
 const allocationsWithData = computed<AllocationWithData[]>(() =>
-  props.allocations.map(a => ({
+  props.allocations.map((a, index) => ({
     ...a,
+    index,
     symbol: getEtfSymbol(a.instrumentId),
     name: getEtfName(a.instrumentId),
     price: getEtfPrice(a.instrumentId),
@@ -487,11 +493,18 @@ const { sortedItems, sortState, toggleSort } = useSortableTable(
   'asc'
 )
 
-const sortedAllocations = computed(() =>
-  sortedItems.value.map(item => {
-    const original = props.allocations.find(a => a.instrumentId === item.instrumentId)
-    return original ?? item
-  })
+const rows = useTemplateRef<HTMLElement>('rows')
+const focused = useActiveElement({ triggerOnRemoval: true })
+const isEditing = computed(() => !!rows.value?.contains(focused.value ?? null))
+
+const order = computed<number[]>(held =>
+  isEditing.value && held?.length === sortedItems.value.length
+    ? held
+    : sortedItems.value.map(({ index }) => index)
+)
+
+const sortedRows = computed(() =>
+  order.value.map(index => ({ index, allocation: props.allocations[index] }))
 )
 
 const getSortIndicatorClass = (key: string) => ({
@@ -499,9 +512,6 @@ const getSortIndicatorClass = (key: string) => ({
   asc: sortState.value.key === key && sortState.value.direction === 'asc',
   desc: sortState.value.key === key && sortState.value.direction === 'desc',
 })
-
-const getOriginalIndex = (allocation: AllocationInput): number =>
-  props.allocations.findIndex(a => a.instrumentId === allocation.instrumentId || a === allocation)
 
 const onInstrumentChange = (index: number, event: Event) => {
   const target = event.target as HTMLSelectElement
@@ -511,21 +521,8 @@ const onInstrumentChange = (index: number, event: Event) => {
   })
 }
 
-const onValueChange = (index: number, event: Event) => {
-  const target = event.target as HTMLInputElement
-  emit('update:allocation', index, {
-    ...props.allocations[index],
-    value: Number(target.value) || 0,
-  })
-}
-
 const updateAllocationAtIndex = (index: number, allocation: AllocationInput) => {
   emit('update:allocation', index, allocation)
-}
-
-const onTotalInvestmentChange = (event: Event) => {
-  const target = event.target as HTMLInputElement
-  emit('update:totalInvestment', Number(target.value) || 0)
 }
 </script>
 
@@ -545,6 +542,7 @@ const onTotalInvestmentChange = (event: Event) => {
 
 .allocation-table {
   margin-bottom: 0;
+  overflow-anchor: none;
 }
 
 .allocation-table th.sortable {

@@ -54,6 +54,41 @@ describe('AllocationTable', () => {
     })
   })
 
+  it('offers a row its own fund and the funds that no other row holds', () => {
+    const wrapper = createWrapper({
+      allocations: [...allocationPair, { instrumentId: 0, value: 0 }],
+      availableEtfs: [1, 2, 3].map(instrumentId => createEtf({ instrumentId })),
+    })
+
+    const offered = wrapper
+      .findAll('tbody select')
+      .map(select => select.findAll('option:not([disabled])').map(o => o.attributes('value')))
+
+    expect(offered).toEqual([['1', '3'], ['2', '3'], ['3']])
+  })
+
+  describe('empty rows', () => {
+    const emptyRow = { instrumentId: 0, value: 0 }
+
+    it('changes the percentage of the empty row that is typed in', async () => {
+      const wrapper = createWrapper({ allocations: [...allocationPair, emptyRow, emptyRow] })
+
+      await wrapper.findAll('tbody input')[3].setValue('25')
+
+      expect(wrapper.emitted('update:allocation')).toEqual([[3, { instrumentId: 0, value: 25 }]])
+    })
+
+    it('draws every row once when a fund id equals the place of an empty row', async () => {
+      const wrapper = createWrapper({
+        allocations: [{ instrumentId: 2, value: 100 }, emptyRow, emptyRow],
+      })
+
+      await wrapper.setProps({ allocations: [...allocationPair, { instrumentId: 3, value: 0 }] })
+
+      expect(wrapper.findAll('tbody tr')).toHaveLength(3)
+    })
+  })
+
   describe('action buttons', () => {
     it('should render Add ETF button', () => {
       const wrapper = createWrapper()
@@ -113,6 +148,16 @@ describe('AllocationTable', () => {
       await removeBtns[1].trigger('click')
       expect(wrapper.emitted('remove')).toEqual([[1]])
     })
+
+    it('should not leave the focus on the remove button of the fund that moves up', async () => {
+      const wrapper = createWrapper({ allocations: allocationPair }, document.body)
+      wrapper.find<HTMLButtonElement>('tbody .remove-btn').element.focus()
+
+      await wrapper.setProps({ allocations: allocationPair.slice(1) })
+
+      expect(document.activeElement).toBe(document.body)
+      wrapper.unmount()
+    })
   })
 
   describe('total allocation', () => {
@@ -145,6 +190,13 @@ describe('AllocationTable', () => {
       const optionValues = secondSelectOptions.map(o => o.attributes('value'))
       expect(optionValues).not.toContain('1')
       expect(optionValues).toContain('2')
+    })
+
+    it('says that a fund which has left the list is not available', async () => {
+      const wrapper = createWrapper({ allocations: allocationPair })
+      await wrapper.setProps({ availableEtfs: [createEtf()] })
+      const select = wrapper.findAll<HTMLSelectElement>('tbody select')[1]
+      expect(select.element.selectedOptions[0]?.text.trim()).toBe('Not available')
     })
   })
 

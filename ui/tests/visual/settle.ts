@@ -65,7 +65,19 @@ export async function openRoute(page: Page, path: string): Promise<void> {
   await waitForPageToSettle(page)
 }
 
+async function loadLazyImages(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.allSettled(
+      Array.from(document.querySelectorAll<HTMLImageElement>('img[loading=lazy]'), image => {
+        image.loading = 'eager'
+        return image.decode()
+      })
+    )
+  )
+}
+
 export async function freeze(page: Page): Promise<void> {
+  await loadLazyImages(page)
   await page.route('**/api/**', route => route.abort())
   await page.addStyleTag({ content: FREEZE_STYLES })
 }

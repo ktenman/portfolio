@@ -7,7 +7,7 @@ export interface CalculatorInput {
   taxRate: number
 }
 
-export interface YearSummary {
+interface YearSummary {
   year: number
   totalInvested: number
   totalWorth: number
@@ -92,7 +92,11 @@ export function calculateProjection(input: CalculatorInput): ProjectionResult {
   let totalInvested = input.initialWorth
   let currentMonthlyInvestment = input.monthlyInvestment
 
-  for (let year = 1; year <= input.years; year++) {
+  for (
+    let year = 1;
+    year <= input.years && Math.abs(totalWorth) < Number.MAX_SAFE_INTEGER;
+    year++
+  ) {
     const result = simulateYear(
       totalWorth,
       totalInvested,

@@ -75,3 +75,34 @@ describe('AllocationCard action label', () => {
     expect(wrapper.text()).not.toContain('Sell')
   })
 })
+
+describe('AllocationCard percentage', () => {
+  it('changes only the percentage when a number is typed', async () => {
+    const wrapper = mount(AllocationCard, { props: baseProps })
+
+    await wrapper.find('input').setValue('35')
+
+    expect(wrapper.emitted('update:allocation')).toEqual([
+      [{ instrumentId: 1, value: 35, currentValue: 500 }],
+    ])
+  })
+
+  it('ignores a percentage below zero', async () => {
+    const wrapper = mount(AllocationCard, { props: baseProps })
+
+    await wrapper.find('input').setValue('-3')
+
+    expect(wrapper.emitted('update:allocation')).toBeUndefined()
+  })
+})
+
+describe('AllocationCard fund', () => {
+  it('says that a fund which has left the list is not available', async () => {
+    const wrapper = mount(AllocationCard, { props: baseProps })
+
+    await wrapper.setProps({ availableEtfs: [] })
+
+    const select = wrapper.find<HTMLSelectElement>('select')
+    expect(select.element.selectedOptions[0]?.text.trim()).toBe('Not available')
+  })
+})

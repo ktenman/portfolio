@@ -28,17 +28,17 @@
           >
             <button
               class="etf-btn"
-              :class="{ active: isEtfSelected(etf) }"
-              :title="symbolToName.get(etf) ?? etf"
+              :class="{ active: selectedEtfs.includes(etf) }"
+              :title="instrumentBySymbol.get(etf)?.name ?? etf"
               @click="toggleEtf(etf)"
               type="button"
             >
-              <currency-flag :currency="symbolToFundCurrency.get(etf)" :size="14" />
+              <currency-flag :currency="instrumentBySymbol.get(etf)?.fundCurrency" :size="14" />
               {{ formatTickerSymbol(etf) }}
             </button>
             <fund-report-popover
               v-if="hasReport(etf)"
-              :name="symbolToName.get(etf) ?? etf"
+              :name="instrumentBySymbol.get(etf)?.name ?? etf"
               :reports="fundReports"
             />
           </span>
@@ -71,8 +71,8 @@
                 v-for="tab in breakdownTabs"
                 :key="tab.key"
                 class="breakdown-tab"
-                :class="{ active: shownTab === tab.key }"
-                :aria-pressed="shownTab === tab.key"
+                :class="{ active: activeTab === tab.key }"
+                :aria-pressed="activeTab === tab.key"
                 type="button"
                 @click="activeTab = tab.key"
               >
@@ -130,9 +130,10 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted, computed, watch } from 'vue'
-import { useLocalStorage, useDebounceFn, refDebounced } from '@vueuse/core'
+import { ref, shallowRef, computed, watch } from 'vue'
+import { useLocalStorage, useDebounceFn, refDebounced, whenever } from '@vueuse/core'
 import { usePlatformFilter } from '../../composables/use-platform-filter'
+import { useSetting } from '../../composables/use-setting'
 import { etfBreakdownService, fundReportService, instrumentsService } from '../../services/api'
 import {
   buildSectorChartData,
@@ -140,14 +141,13 @@ import {
   buildCompanyChartData,
   buildCountryChartData,
   calculateWeightedMetrics,
-  getFilterParam,
-  type ChartDataItem,
 } from '../../services/etf-chart-service'
 import { TULEVA_SYMBOL } from '../../services/fund-allocation'
-import type {
-  EtfHoldingBreakdownDto,
-  FundReportDto,
-  InstrumentDto,
+import {
+  type EtfHoldingBreakdownDto,
+  type FundReportDto,
+  type InstrumentDto,
+  SettingName,
 } from '../../models/generated/domain-models'
 import EtfBreakdownHeader from './etf-breakdown-header.vue'
 import EtfBreakdownStats from './etf-breakdown-stats.vue'
@@ -164,56 +164,41 @@ import { STORAGE_KEYS } from '../../constants'
 import { BENCHMARK_SYMBOL } from '../../constants/benchmarks'
 import { formatTickerSymbol } from '../../utils/ticker-symbol'
 
-const holdings = ref<EtfHoldingBreakdownDto[]>([])
-const masterHoldings = ref<EtfHoldingBreakdownDto[]>([])
-const allInstruments = ref<InstrumentDto[]>([])
-const platformInstruments = ref<InstrumentDto[]>([])
-const symbolToFundCurrency = computed(() => {
-  const m = new Map<string, string>()
-  for (const inst of allInstruments.value) {
-    if (inst.fundCurrency) m.set(inst.symbol, inst.fundCurrency)
-  }
-  return m
-})
-const symbolToName = computed(() => {
-  const m = new Map<string, string>()
-  for (const inst of allInstruments.value) {
-    m.set(inst.symbol, inst.name)
-  }
-  return m
-})
+const holdings = shallowRef<EtfHoldingBreakdownDto[]>([])
+const masterHoldings = shallowRef<EtfHoldingBreakdownDto[]>([])
+const allInstruments = shallowRef<InstrumentDto[]>([])
+const platformInstruments = shallowRef<InstrumentDto[]>([])
+const instrumentBySymbol = computed(
+  () => new Map(allInstruments.value.map(instrument => [instrument.symbol, instrument]))
+)
 const isLoading = ref(false)
 const isError = ref(false)
 const errorMessage = ref('')
-const selectedEtfs = useLocalStorage<string[]>('portfolio_selected_etfs', [])
 const searchQuery = useLocalStorage<string>('portfolio_etf_search', '')
 const debouncedSearchQuery = refDebounced(searchQuery, 200)
 
-const etfPlatformMetadata = computed(() => {
-  if (masterHoldings.value.length === 0) return { etfs: [], platforms: [] }
-  const etfSet = new Set<string>()
-  const platformSet = new Set<string>()
-  masterHoldings.value.forEach(holding => {
-    holding.inEtfs.split(',').forEach(etf => {
-      const trimmed = etf.trim()
-      if (trimmed) etfSet.add(trimmed)
-    })
-    if (holding.platforms) {
-      holding.platforms.split(',').forEach(p => {
-        const trimmed = p.trim()
-        if (trimmed) platformSet.add(trimmed)
-      })
-    }
-  })
-  return { etfs: Array.from(etfSet).sort(), platforms: Array.from(platformSet).sort() }
-})
+const splitNames = (lists: string[]) => {
+  const names = lists.flatMap(list => list.split(',').map(name => name.trim()))
+  return [...new Set(names)].filter(name => name !== '').sort()
+}
 
-const availablePlatforms = computed(() => etfPlatformMetadata.value.platforms)
+const availablePlatforms = computed(() =>
+  splitNames(masterHoldings.value.map(holding => holding.platforms))
+)
 
 const { selectedPlatforms, activePlatforms, togglePlatform, toggleAllPlatforms } =
-  usePlatformFilter('portfolio_etf_breakdown_platforms', availablePlatforms)
+  usePlatformFilter(SettingName.ETF_PLATFORMS, availablePlatforms)
 
-const availableEtfs = computed(() => etfPlatformMetadata.value.etfs)
+const availableEtfs = computed(() =>
+  splitNames(masterHoldings.value.map(holding => holding.inEtfs))
+)
+
+const {
+  selectedPlatforms: selectedEtfs,
+  activePlatforms: activeEtfs,
+  togglePlatform: toggleEtf,
+  toggleAllPlatforms: toggleAllEtfs,
+} = usePlatformFilter(SettingName.ETF_FUNDS, availableEtfs)
 
 const filtersOpen = useLocalStorage<boolean>(STORAGE_KEYS.ETF_FILTERS_OPEN, false)
 
@@ -221,23 +206,6 @@ const isFiltered = computed(
   () =>
     selectedEtfs.value.length !== availableEtfs.value.length ||
     selectedPlatforms.value.length !== availablePlatforms.value.length
-)
-
-watch(
-  availableEtfs,
-  newEtfs => {
-    if (newEtfs.length > 0 && selectedEtfs.value.length === 0) {
-      selectedEtfs.value = [...newEtfs]
-    } else if (newEtfs.length > 0) {
-      const validEtfs = selectedEtfs.value.filter(e => newEtfs.includes(e))
-      if (validEtfs.length === 0) {
-        selectedEtfs.value = [...newEtfs]
-      } else if (validEtfs.length !== selectedEtfs.value.length) {
-        selectedEtfs.value = validEtfs
-      }
-    }
-  },
-  { immediate: true }
 )
 
 const filteredHoldings = computed(() => {
@@ -255,151 +223,94 @@ const filteredHoldings = computed(() => {
 
 const totalValue = computed(() => holdings.value.reduce((sum, h) => sum + h.totalValueEur, 0))
 
-const sectorChartData = computed<ChartDataItem[]>(() =>
-  buildSectorChartData(holdings.value, comparedHoldings.value)
-)
-
-const companyChartData = computed<ChartDataItem[]>(() =>
-  buildCompanyChartData(holdings.value, comparedHoldings.value)
-)
-
-const countryChartData = computed<ChartDataItem[]>(() =>
-  buildCountryChartData(holdings.value, comparedHoldings.value)
-)
-
 const breakdownTabs = [
-  { key: 'sectors', label: 'Sectors' },
-  { key: 'industries', label: 'Industries' },
-  { key: 'companies', label: 'Holdings' },
-  { key: 'countries', label: 'Countries' },
+  { key: 'sectors', label: 'Sectors', build: buildSectorChartData },
+  { key: 'industries', label: 'Industries', build: buildIndustryChartData },
+  { key: 'companies', label: 'Holdings', build: buildCompanyChartData },
+  { key: 'countries', label: 'Countries', build: buildCountryChartData },
 ] as const
 
 type BreakdownTab = (typeof breakdownTabs)[number]['key']
 
-const activeTab = useLocalStorage<BreakdownTab>(STORAGE_KEYS.ETF_BREAKDOWN_TAB, 'sectors')
+const activeTab = useSetting<BreakdownTab>(
+  SettingName.ETF_BREAKDOWN_TAB,
+  breakdownTabs.map(tab => tab.key)
+)
 
-const fundReports = ref<FundReportDto[]>([])
+const fundReports = shallowRef<FundReportDto[]>([])
 
 const hasReport = (etf: string) => etf === TULEVA_SYMBOL && fundReports.value.length > 0
 
-const shownTab = computed<BreakdownTab>(() =>
-  breakdownTabs.some(tab => tab.key === activeTab.value) ? activeTab.value : 'sectors'
-)
+const view = useSetting<BreakdownView>(SettingName.ETF_BREAKDOWN_VIEW)
 
-const view = useLocalStorage<BreakdownView>(STORAGE_KEYS.ETF_BREAKDOWN_VIEW, 'donut')
+const benchmarkHoldings = shallowRef<EtfHoldingBreakdownDto[]>()
 
-const benchmarkHoldings = ref<EtfHoldingBreakdownDto[]>([])
+const benchmarkUnavailable = computed(() => benchmarkHoldings.value?.length === 0)
 
-const benchmarkUnavailable = ref(false)
-
-const compare = useLocalStorage(STORAGE_KEYS.BENCHMARK_COMPARE, true)
-
-const chartedFunds = computed(
-  () => new Set(holdings.value.flatMap(holding => holding.inEtfs.split(',').map(etf => etf.trim())))
-)
+const compare = useSetting<boolean>(SettingName.BENCHMARK_COMPARE)
 
 const comparedHoldings = computed(() => {
-  if (!compare.value) return []
-  const onlyBenchmarkCharted =
-    chartedFunds.value.size === 1 && chartedFunds.value.has(BENCHMARK_SYMBOL)
-  return onlyBenchmarkCharted ? [] : benchmarkHoldings.value
+  const isOnlyBenchmarkCharted = holdings.value.every(
+    holding => holding.inEtfs === BENCHMARK_SYMBOL
+  )
+  return compare.value && !isOnlyBenchmarkCharted ? benchmarkHoldings.value : []
 })
-
-const industryChartData = computed<ChartDataItem[]>(() =>
-  buildIndustryChartData(holdings.value, comparedHoldings.value, view.value)
-)
 
 const activeChartData = computed(() => {
-  if (shownTab.value === 'industries') return industryChartData.value
-  if (shownTab.value === 'companies') return companyChartData.value
-  if (shownTab.value === 'countries') return countryChartData.value
-  return sectorChartData.value
+  const { build } = breakdownTabs.find(tab => tab.key === activeTab.value) ?? breakdownTabs[0]
+  return build(holdings.value, comparedHoldings.value, view.value)
 })
 
-const getEtfsParam = (): string[] | undefined =>
-  getFilterParam(selectedEtfs.value, availableEtfs.value)
+let latestBreakdown = 0
 
-const loadBreakdown = async (refreshMaster = false) => {
+const loadBreakdown = async () => {
+  const load = ++latestBreakdown
   isLoading.value = true
   isError.value = false
-  errorMessage.value = ''
 
   try {
-    const needsMaster = refreshMaster || masterHoldings.value.length === 0
-    const platformsParam = activePlatforms.value
-    const etfsParam = getEtfsParam()
-
-    if (needsMaster) {
-      const [master, filtered] = await Promise.all([
-        etfBreakdownService.getBreakdown(undefined, undefined),
-        etfBreakdownService.getBreakdown(etfsParam, platformsParam),
-      ])
-      masterHoldings.value = master
-      holdings.value = filtered
-    } else {
-      holdings.value = await etfBreakdownService.getBreakdown(etfsParam, platformsParam)
-    }
+    const needsMaster = masterHoldings.value.length === 0
+    const [filtered, master = filtered] = await Promise.all([
+      etfBreakdownService.getBreakdown(activeEtfs.value, activePlatforms.value),
+      needsMaster && (activeEtfs.value || activePlatforms.value)
+        ? etfBreakdownService.getBreakdown()
+        : undefined,
+    ])
+    if (needsMaster) masterHoldings.value = master
+    if (load === latestBreakdown) holdings.value = filtered
   } catch (error) {
+    if (load !== latestBreakdown) return
+    holdings.value = []
     isError.value = true
     errorMessage.value = error instanceof Error ? error.message : 'Unknown error'
   } finally {
-    isLoading.value = false
+    if (load === latestBreakdown) isLoading.value = false
   }
 }
 
-const debouncedLoadBreakdown = useDebounceFn(() => loadBreakdown(), 300)
+const debouncedLoadBreakdown = useDebounceFn(loadBreakdown, 300)
 
-watch(selectedEtfs, debouncedLoadBreakdown)
-
-watch(selectedPlatforms, () => {
-  debouncedLoadBreakdown()
-  loadPlatformInstruments()
-})
-
-const isEtfSelected = (etf: string): boolean => {
-  return selectedEtfs.value.includes(etf)
-}
-
-const toggleEtf = (etf: string) => {
-  const index = selectedEtfs.value.indexOf(etf)
-  if (index > -1) {
-    selectedEtfs.value = selectedEtfs.value.filter(e => e !== etf)
-  } else {
-    selectedEtfs.value = [...selectedEtfs.value, etf]
+watch(
+  [activeEtfs, activePlatforms, selectedEtfs, selectedPlatforms],
+  ([etfs, platforms], [oldEtfs, oldPlatforms]) => {
+    const platformsChanged = platforms !== oldPlatforms
+    if (isError.value || etfs !== oldEtfs || platformsChanged) debouncedLoadBreakdown()
+    if (instrumentsFailed || platformsChanged) loadPlatformInstruments()
   }
-}
-
-const toggleAllEtfs = () => {
-  if (selectedEtfs.value.length === availableEtfs.value.length) {
-    selectedEtfs.value = []
-  } else {
-    selectedEtfs.value = [...availableEtfs.value]
-  }
-}
+)
 
 const benchmarkLabel = formatTickerSymbol(BENCHMARK_SYMBOL)
 
-let benchmarkRequested = false
-
 const loadBenchmark = async () => {
-  if (benchmarkRequested) return
-  benchmarkRequested = true
   benchmarkHoldings.value = await etfBreakdownService
     .getBenchmark(BENCHMARK_SYMBOL)
     .catch(error => {
       console.error(`Failed to load the ${benchmarkLabel} benchmark:`, error)
       return []
     })
-  benchmarkUnavailable.value = benchmarkHoldings.value.length === 0
 }
 
-watch(
-  compare,
-  on => {
-    if (on) loadBenchmark()
-  },
-  { immediate: true }
-)
+whenever(compare, loadBenchmark, { immediate: true, once: true })
 
 const loadFundReports = async () => {
   fundReports.value = await fundReportService.getReports(TULEVA_SYMBOL).catch(error => {
@@ -408,30 +319,24 @@ const loadFundReports = async () => {
   })
 }
 
-watch(
-  () => availableEtfs.value.includes(TULEVA_SYMBOL),
-  held => {
-    if (held) loadFundReports()
-  }
-)
+whenever(() => availableEtfs.value.includes(TULEVA_SYMBOL), loadFundReports)
 
-const loadAllInstruments = async () => {
-  try {
-    const response = await instrumentsService.getAll()
-    allInstruments.value = response.instruments
-  } catch {
-    allInstruments.value = []
-  }
+const requestInstruments = async (platforms?: string[]) => {
+  const response = await instrumentsService.getAll(platforms).catch(() => null)
+  if (response && !platforms) allInstruments.value = response.instruments
+  return response
 }
 
+let latestInstruments = 0
+let instrumentsFailed = false
+
 const loadPlatformInstruments = async () => {
-  try {
-    const platformsParam = activePlatforms.value
-    const response = await instrumentsService.getAll(platformsParam)
-    platformInstruments.value = response.instruments
-  } catch {
-    platformInstruments.value = []
-  }
+  const load = ++latestInstruments
+  instrumentsFailed = false
+  const response = await requestInstruments(activePlatforms.value)
+  if (load !== latestInstruments) return
+  instrumentsFailed = response === null
+  platformInstruments.value = response?.instruments ?? []
 }
 
 const weightedMetrics = computed(() =>
@@ -451,11 +356,11 @@ const currencySplit = computed(() => {
   return Array.from(byCurrency.entries()).map(([currency, value]) => ({ currency, value }))
 })
 
-onMounted(async () => {
-  await loadBreakdown()
-  loadAllInstruments()
-  loadPlatformInstruments()
+loadBreakdown()
+loadPlatformInstruments().then(() => {
+  if (instrumentsFailed) loadPlatformInstruments()
 })
+if (activePlatforms.value) requestInstruments()
 </script>
 
 <style scoped>

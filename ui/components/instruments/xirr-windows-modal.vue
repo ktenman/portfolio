@@ -1,105 +1,22 @@
 <template>
-  <modal-shell
-    :open="open"
+  <return-windows-modal
+    v-model:open="open"
     modal-id="xirrWindowsModal"
     title="Annualized return over time"
-    centered
-    @update:open="emit('update:open', $event)"
+    column="Annualized XIRR"
+    failure="Failed to load XIRR windows"
+    :request="portfolioSummaryService.getXirrWindows"
+    :platforms="platforms"
   >
-    <div v-if="isLoading" class="text-center py-4">
-      <SpinnerRing />
-    </div>
-    <AlertMessage v-else-if="error" variant="danger">{{ error }}</AlertMessage>
-    <div v-else>
-      <table class="table table-sm mb-0">
-        <thead>
-          <tr>
-            <th>Window</th>
-            <th class="text-right">Annualized XIRR</th>
-            <th class="hidden sm:table-cell text-right">Since</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="row in windows" :key="row.period">
-            <td class="font-semibold">{{ row.period }}</td>
-            <td class="text-right" :class="returnClass(row.xirr)">
-              {{ formatXirr(row.xirr) }}
-            </td>
-            <td class="hidden sm:table-cell text-right text-body-secondary">
-              {{ row.fromDate ?? '—' }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-      <p class="mt-4 mb-0 text-[0.875em] italic text-body-secondary">
-        Synthetic open at window start (portfolio value), real cash flows during the window,
-        synthetic close today. Rows show "—" when the window predates your earliest portfolio
-        snapshot.
-      </p>
-    </div>
-    <template #footer>
-      <AppButton variant="secondary" @click="emit('update:open', false)">Close</AppButton>
-    </template>
-  </modal-shell>
+    Synthetic open at window start (portfolio value), real cash flows during the window, synthetic
+    close today. Rows show "—" when the window predates your earliest portfolio snapshot.
+  </return-windows-modal>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import ModalShell from '../shared/modal-shell.vue'
-import AppButton from '../shared/app-button.vue'
-import AlertMessage from '../shared/alert-message.vue'
-import SpinnerRing from '../shared/spinner-ring.vue'
+import ReturnWindowsModal from './return-windows-modal.vue'
 import { portfolioSummaryService } from '../../services/api'
-import type { XirrWindowDto } from '../../models/generated/domain-models'
 
-interface Props {
-  open: boolean
-  platforms?: string[]
-}
-
-const props = withDefaults(defineProps<Props>(), { platforms: () => [] })
-
-const emit = defineEmits<{
-  'update:open': [value: boolean]
-}>()
-
-const windows = ref<XirrWindowDto[]>([])
-const isLoading = ref(false)
-const error = ref<string | null>(null)
-
-const platformsKey = computed(() => [...props.platforms].sort().join(','))
-
-const load = async () => {
-  isLoading.value = true
-  error.value = null
-  try {
-    const result = await portfolioSummaryService.getXirrWindows(props.platforms)
-    windows.value = result.windows ?? []
-  } catch (err) {
-    error.value = err instanceof Error ? err.message : 'Failed to load XIRR windows'
-  } finally {
-    isLoading.value = false
-  }
-}
-
-watch(
-  () => [props.open, platformsKey.value],
-  ([isOpen]) => {
-    if (isOpen) load()
-  },
-  { immediate: true }
-)
-
-const formatXirr = (value: number | null | undefined): string => {
-  if (value === null || value === undefined) return '—'
-  const sign = value >= 0 ? '+' : ''
-  return `${sign}${(value * 100).toFixed(2)}%`
-}
-
-const returnClass = (value: number | null | undefined): string => {
-  if (value === null || value === undefined) return ''
-  if (value > 0) return 'text-gain'
-  if (value < 0) return 'text-loss'
-  return ''
-}
+defineProps<{ platforms?: string[] }>()
+const open = defineModel<boolean>('open', { required: true })
 </script>

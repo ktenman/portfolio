@@ -9308,6 +9308,9 @@
       "glob": "ee/tenman/portfolio/domain/UserPreference.class"
     },
     {
+      "glob": "ee/tenman/portfolio/domain/UserSetting.class"
+    },
+    {
       "glob": "ee/tenman/portfolio/job/AmsScheduleJob.class"
     },
     {

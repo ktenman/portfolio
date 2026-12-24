@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { computed, nextTick, ref, watch, type WritableComputedRef } from 'vue'
-import { enableAutoUnmount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { computed, nextTick, ref, watch, type Ref } from 'vue'
+import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { renderWithProviders } from '../tests/test-utils'
 import { createMonthlyProfit, createWeeklyProfit } from '../tests/fixtures'
 import { STORAGE_KEYS } from '../constants'
+import { SettingName } from '../models/generated/domain-models'
+import { preferencesService } from '../services/api'
+import { writeLocal } from './use-setting'
 import type { PeriodProfit } from '../services/period-profit'
 import { toasts } from './use-toast'
 import {
@@ -12,6 +15,8 @@ import {
   useSummaryInterval,
   type SummaryInterval,
 } from './use-summary-interval'
+
+vi.mock('../services/api', () => ({ preferencesService: { saveSetting: vi.fn() } }))
 
 enableAutoUnmount(afterEach)
 
@@ -26,7 +31,7 @@ const setup = (model?: PeriodProfit | null, error: Error | null = null) => {
     platforms: ref(['LHV']),
   }
   let state!: ReturnType<typeof useSummaryInterval> & {
-    interval: WritableComputedRef<SummaryInterval>
+    interval: Ref<SummaryInterval>
   }
   renderWithProviders({
     setup() {
@@ -84,6 +89,7 @@ it('explains why there is no weekly or monthly model', () =>
 
 describe('useSummaryInterval', () => {
   beforeEach(() => {
+    vi.clearAllMocks()
     localStorage.clear()
     toasts.value = []
   })
@@ -208,17 +214,67 @@ describe('useSummaryInterval', () => {
   it.each([
     ['a stored', storedSwitch],
     ['a pressed', pendingSwitch],
-  ])('returns %s Monthly to Daily with one toast when its first load fails', async (_, start) => {
-    const { interval, source } = await start()
+  ])(
+    'shows Daily with one toast but keeps %s Monthly when its first load fails',
+    async (_, start) => {
+      const { interval, source } = await start()
 
+      source.error.value = new Error('down')
+      await nextTick()
+
+      expect([interval.value, localStorage.getItem(KEY), toastsShown()]).toEqual([
+        'daily',
+        'monthly',
+        [[FAILED, 'error']],
+      ])
+    }
+  )
+
+  it('saves a chosen interval', async () => {
+    const { choose } = setup()
+
+    choose('weekly')
+    choose('monthly')
+    await flushPromises()
+
+    expect(preferencesService.saveSetting).toHaveBeenLastCalledWith(
+      SettingName.SUMMARY_INTERVAL,
+      'monthly'
+    )
+  })
+
+  it('does not save Daily when the history fails to load', async () => {
+    const { source } = await storedSwitch()
+
+    source.error.value = new Error('down')
+    await flushPromises()
+
+    expect(preferencesService.saveSetting).not.toHaveBeenCalled()
+  })
+
+  it('saves Daily when it is pressed after a failed load', async () => {
+    const { choose, source } = await storedSwitch()
     source.error.value = new Error('down')
     await nextTick()
 
-    expect([interval.value, localStorage.getItem(KEY), toastsShown()]).toEqual([
-      'daily',
-      'daily',
-      [[FAILED, 'error']],
-    ])
+    choose('daily')
+    await flushPromises()
+
+    expect([
+      localStorage.getItem(KEY),
+      vi.mocked(preferencesService.saveSetting).mock.calls,
+    ]).toEqual(['daily', [[SettingName.SUMMARY_INTERVAL, 'daily']]])
+  })
+
+  it('follows an interval chosen in another tab after a failed load', async () => {
+    const { interval, source } = await storedSwitch()
+    source.error.value = new Error('down')
+    await nextTick()
+
+    writeLocal(SettingName.SUMMARY_INTERVAL, 'weekly')
+    await nextTick()
+
+    expect(interval.value).toBe('weekly')
   })
 
   it('shows the toast again for a new failed attempt', async () => {

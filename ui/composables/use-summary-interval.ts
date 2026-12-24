@@ -1,7 +1,7 @@
-import { computed, ref, watch, type Ref, type WritableComputedRef } from 'vue'
-import { useLocalStorage } from '@vueuse/core'
-import { STORAGE_KEYS } from '../constants'
+import { computed, ref, watch, type Ref } from 'vue'
+import { SettingName } from '../models/generated/domain-models'
 import type { PeriodProfit } from '../services/period-profit'
+import { useSetting } from './use-setting'
 import { useToast } from './use-toast'
 
 export type SummaryInterval = 'daily' | 'weekly' | 'monthly'
@@ -18,6 +18,8 @@ export const INTERVAL_OPTIONS: { value: SummaryInterval; label: string }[] = [
   { value: 'monthly', label: 'Monthly' },
 ]
 
+const INTERVALS = INTERVAL_OPTIONS.map(option => option.value)
+
 const notEnough = (interval: string) =>
   `Not enough daily summary history to calculate ${interval} changes.`
 
@@ -28,23 +30,21 @@ export const PERIOD_INTERVALS = {
 
 export type PeriodInterval = keyof typeof PERIOD_INTERVALS
 
-export const useStoredInterval = (): WritableComputedRef<SummaryInterval> => {
-  const stored = useLocalStorage<string>(STORAGE_KEYS.SUMMARY_INTERVAL, 'daily', {
-    listenToStorageChanges: false,
+export const useStoredInterval = (): Ref<SummaryInterval> => {
+  const stored = useSetting(SettingName.SUMMARY_INTERVAL, INTERVALS)
+  const interval = ref(stored.value)
+  watch(stored, value => {
+    interval.value = value
   })
-  return computed<SummaryInterval>({
-    get: () => INTERVAL_OPTIONS.find(option => option.value === stored.value)?.value ?? 'daily',
-    set: value => {
-      stored.value = value
-    },
-  })
+  return interval
 }
 
 export const useSummaryInterval = (
-  interval: WritableComputedRef<SummaryInterval>,
+  interval: Ref<SummaryInterval>,
   { model, error, platforms }: IntervalSource
 ) => {
   const toast = useToast()
+  const stored = useSetting<string>(SettingName.SUMMARY_INTERVAL)
   const isPending = ref(false)
   const announcement = ref('')
 
@@ -59,6 +59,7 @@ export const useSummaryInterval = (
   })
 
   const choose = (next: SummaryInterval) => {
+    stored.value = next
     if (next === interval.value) return
     announcement.value = ''
     interval.value = next

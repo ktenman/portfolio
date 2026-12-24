@@ -1,39 +1,18 @@
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
-import { useLocalStorage, watchDebounced } from '@vueuse/core'
+import { useDebounceFn, useEventListener, watchDebounced, watchImmediate } from '@vueuse/core'
 import { utilityService } from '../services/api'
-import { CalculationResult } from '../models/generated/domain-models'
-import {
-  calculateProjection,
-  CalculatorInput,
-  YearSummary,
-} from '../services/portfolio-growth-calculator'
+import { CalculationResult, SettingName } from '../models/generated/domain-models'
+import { calculateProjection } from '../services/portfolio-growth-calculator'
+import { SETTINGS, useSetting } from './use-setting'
 
-interface CalculatorForm {
-  initialWorth: number
-  monthlyInvestment: number
-  yearlyGrowthRate: number
-  annualReturnRate: number
-  years: number
-  taxRate: number
-}
-
-const getDefaultFormValues = (): CalculatorForm => ({
-  initialWorth: 0,
-  monthlyInvestment: 585,
-  yearlyGrowthRate: 5,
-  annualReturnRate: 7,
-  years: 30,
-  taxRate: 22,
-})
+const DEFAULTS = SETTINGS.CALCULATOR.fallback
 
 export function useCalculator() {
-  const form = useLocalStorage<CalculatorForm>('calculator-form', getDefaultFormValues())
-  const hasUserModifiedAnnualReturn = ref(false)
-  const initialAnnualReturnRate = ref<number | null>(null)
-
-  const yearSummary = ref<YearSummary[]>([])
-  const portfolioData = ref<number[]>([])
+  const saved = useSetting<typeof DEFAULTS>(SettingName.CALCULATOR)
+  const form = ref({ ...DEFAULTS, ...saved.value })
+  let hasUserModifiedAnnualReturn = false
+  let initialAnnualReturnRate: number | undefined
 
   const {
     data: calculationResult,
@@ -44,78 +23,76 @@ export function useCalculator() {
     queryFn: utilityService.getCalculationResult,
   })
 
-  const calculate = () => {
-    const avgReturn = hasUserModifiedAnnualReturn.value
-      ? form.value.annualReturnRate
-      : (calculationResult.value?.median ?? form.value.annualReturnRate)
+  const calculate = () =>
+    calculateProjection({
+      ...form.value,
+      initialWorth: Number(form.value.initialWorth),
+      monthlyInvestment: Number(form.value.monthlyInvestment),
+    })
 
-    const input: CalculatorInput = {
-      initialWorth: form.value.initialWorth,
-      monthlyInvestment: form.value.monthlyInvestment,
-      yearlyGrowthRate: form.value.yearlyGrowthRate,
-      annualReturnRate: avgReturn,
-      years: form.value.years,
-      taxRate: form.value.taxRate,
-    }
+  const projection = shallowRef(calculate())
 
-    const result = calculateProjection(input)
-    yearSummary.value = result.yearSummaries
-    portfolioData.value = result.portfolioData
+  const recalculate = () => {
+    projection.value = calculate()
   }
 
-  watchDebounced(
-    form,
-    () => {
-      calculate()
-    },
-    { debounce: 300, deep: true }
-  )
+  const fillInMedian = () => {
+    if (!calculationResult.value || hasUserModifiedAnnualReturn) return
+    if (form.value.annualReturnRate !== DEFAULTS.annualReturnRate) return
+    form.value.annualReturnRate = calculationResult.value.median
+    recalculate()
+  }
 
-  watch(
-    () => form.value.annualReturnRate,
-    () => {
-      hasUserModifiedAnnualReturn.value = true
-    }
-  )
-
-  watch(calculationResult, () => {
-    if (calculationResult.value) {
-      if (initialAnnualReturnRate.value === null) {
-        initialAnnualReturnRate.value = calculationResult.value.median
-      }
-      if (form.value.annualReturnRate === 7 && !hasUserModifiedAnnualReturn.value) {
-        form.value.annualReturnRate = calculationResult.value.median
-      }
-    }
+  watch(saved, value => {
+    Object.assign(form.value, { ...DEFAULTS, ...value })
+    fillInMedian()
   })
 
-  onMounted(() => {
-    calculate()
+  watchDebounced(form, recalculate, { debounce: 300, deep: true })
+
+  watchImmediate(calculationResult, result => {
+    initialAnnualReturnRate ??= result?.median
+    fillInMedian()
   })
+
+  const saveForm = () => {
+    saved.value = { ...form.value }
+  }
+
+  const saveEdits = useDebounceFn(saveForm, 300)
+
+  useEventListener('pagehide', () => saveEdits.flush())
+
+  const edit = (field: string) => {
+    if (field === 'annualReturnRate') hasUserModifiedAnnualReturn = true
+    saveEdits()
+  }
 
   const resetCalculator = async () => {
-    hasUserModifiedAnnualReturn.value = false
+    hasUserModifiedAnnualReturn = false
 
     try {
       const result = await refetch()
       const freshData = result.data
 
       Object.assign(form.value, {
-        ...getDefaultFormValues(),
-        annualReturnRate: initialAnnualReturnRate.value || freshData?.median || 7,
+        ...DEFAULTS,
+        annualReturnRate: initialAnnualReturnRate || freshData?.median || 7,
       })
     } catch (error) {
       console.error('Failed to fetch fresh data:', error)
-      Object.assign(form.value, getDefaultFormValues())
+      Object.assign(form.value, DEFAULTS)
     }
+    saveForm()
   }
 
   return {
     form,
     isLoading,
-    yearSummary: computed(() => yearSummary.value),
-    portfolioData: computed(() => portfolioData.value),
+    yearSummary: computed(() => projection.value.yearSummaries),
+    portfolioData: computed(() => projection.value.portfolioData),
     calculationResult,
     resetCalculator,
+    edit,
   }
 }

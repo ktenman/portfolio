@@ -2,14 +2,17 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { mount, flushPromises, enableAutoUnmount } from '@vue/test-utils'
 import BreakdownPanel from './breakdown-panel.vue'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { diversificationService } from '../../services/api'
+import { diversificationService, preferencesService } from '../../services/api'
 import { createHoldingDto, createHoldingsPage } from '../../tests/fixtures'
 import { DONUT_COLORS } from '../../constants/chart-colors'
 import type { Breakdowns } from '../../composables/use-diversification-result'
 
 enableAutoUnmount(afterEach)
 
-vi.mock('../../services/api', () => ({ diversificationService: { searchHoldings: vi.fn() } }))
+vi.mock('../../services/api', () => ({
+  diversificationService: { searchHoldings: vi.fn() },
+  preferencesService: { saveSetting: vi.fn() },
+}))
 
 vi.mock('chart.js', () => {
   const mockChart: any = vi.fn().mockImplementation(function (_canvas: unknown, config: any) {
@@ -169,6 +172,22 @@ describe('BreakdownPanel', () => {
     const wrapper = mountPanel()
     await wrapper.find('.compare-input').setValue(false)
     expect(localStorage.getItem('portfolio_benchmark_compare')).toBe('false')
+  })
+
+  it('saves the chosen tab, view and comparison', async () => {
+    const wrapper = mountPanel()
+    await wrapper.findAll('.breakdown-tab')[0].trigger('click')
+    await wrapper.findAll('.breakdown-tab')[3].trigger('click')
+    await wrapper.findAll('.view-btn')[0].trigger('click')
+    await wrapper.findAll('.view-btn')[1].trigger('click')
+    await wrapper.find('.compare-input').setValue(false)
+    await wrapper.find('.compare-input').setValue(true)
+    await flushPromises()
+    expect(Object.fromEntries(vi.mocked(preferencesService.saveSetting).mock.calls)).toEqual({
+      DIVERSIFICATION_BREAKDOWN_TAB: 'countries',
+      DIVERSIFICATION_BREAKDOWN_VIEW: 'bars',
+      BENCHMARK_COMPARE: true,
+    })
   })
 
   it('labels the toggle with the benchmark ticker', () => {

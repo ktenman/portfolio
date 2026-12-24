@@ -1,14 +1,14 @@
-import { computed, ref, type ShallowRef } from 'vue'
-import { onClickOutside, onKeyStroke, useLocalStorage } from '@vueuse/core'
-import { STORAGE_KEYS } from '../constants'
-import { TimeRange } from '../models/generated/domain-models'
+import { ref, type ShallowRef } from 'vue'
+import { onClickOutside, onKeyStroke } from '@vueuse/core'
+import { SettingName, TimeRange } from '../models/generated/domain-models'
+import { SETTINGS, useSetting } from './use-setting'
 
 export const TIME_RANGES = Object.values(TimeRange)
 
 export const PERIOD_CELL =
   'relative cursor-pointer border border-hairline bg-surface-sunken px-2.75 py-1.25 text-label font-medium whitespace-nowrap text-ink-soft transition-colors not-first:-ml-px first:rounded-l-container last:rounded-r-container focus-visible:z-2 enabled:hover:not-data-active:bg-surface-hover enabled:hover:not-data-active:text-ink disabled:cursor-not-allowed disabled:text-ink-faint data-active:z-1 data-active:border-brass data-active:bg-brass-wash data-active:text-brass-deep md-down:before:absolute md-down:before:inset-x-0 md-down:before:top-1/2 md-down:before:h-11 md-down:before:-translate-y-1/2'
 
-export const DEFAULT_CHART_RANGE = TimeRange.ONE_MONTH
+export const DEFAULT_CHART_RANGE = SETTINGS.SUMMARY_CHART_RANGE.fallback
 
 export type RangeUnit = 'D' | 'W' | 'M' | 'Y'
 
@@ -50,23 +50,12 @@ export function describeRange(range: TimeRange): string {
   return period.length === 1 ? `in the past ${noun}` : `in the past ${period.length} ${noun}s`
 }
 
-function useStoredRange(key: string, fallback: TimeRange) {
-  const stored = useLocalStorage<TimeRange>(key, fallback)
-
-  return computed<TimeRange>({
-    get: () => (TIME_RANGES.includes(stored.value) ? stored.value : fallback),
-    set: value => {
-      stored.value = value
-    },
-  })
-}
-
 export function useChartRange() {
-  return useStoredRange(STORAGE_KEYS.SUMMARY_CHART_RANGE, DEFAULT_CHART_RANGE)
+  return useSetting<TimeRange>(SettingName.SUMMARY_CHART_RANGE, TIME_RANGES)
 }
 
 export function usePriceChangePeriod() {
-  return useStoredRange(STORAGE_KEYS.PRICE_CHANGE_PERIOD, TimeRange.ONE_DAY)
+  return useSetting<TimeRange>(SettingName.PRICE_CHANGE_PERIOD, TIME_RANGES)
 }
 
 export function usePeriodPopover(

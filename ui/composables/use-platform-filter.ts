@@ -1,47 +1,67 @@
-import { computed, type Ref, watch } from 'vue'
+import { computed, type Ref, ref, watch } from 'vue'
+import { replaceEqualDeep } from '@tanstack/vue-query'
 import { useLocalStorage } from '@vueuse/core'
+import type { SettingName } from '../models/generated/domain-models'
 import { getFilterParam } from '../services/etf-chart-service'
+import { isRecalled, rewriteSetting, SETTINGS, useSetting } from './use-setting'
 
-export function usePlatformFilter(storageKey: string, availablePlatforms: Ref<string[]>) {
-  const selectedPlatforms = useLocalStorage<string[]>(storageKey, [])
+export function usePlatformFilter(name: SettingName, availablePlatforms: Ref<string[]>) {
+  const setting = useSetting<string[]>(name)
+  const lastAvailable = useLocalStorage<string[]>(`${SETTINGS[name].key}_available`, [], {
+    writeDefaults: false,
+  })
+  const isNoneSelected = ref(false)
+
+  watch(setting, platforms => {
+    if (platforms.length > 0) isNoneSelected.value = false
+  })
+
+  const options = computed(() =>
+    availablePlatforms.value.length > 0 ? availablePlatforms.value : lastAvailable.value
+  )
 
   watch(
-    availablePlatforms,
-    newPlatforms => {
-      if (newPlatforms.length === 0) return
-      if (selectedPlatforms.value.length === 0) {
-        selectedPlatforms.value = [...newPlatforms]
-        return
-      }
-      const validPlatforms = selectedPlatforms.value.filter(p => newPlatforms.includes(p))
-      if (validPlatforms.length === 0) {
-        selectedPlatforms.value = [...newPlatforms]
-      } else if (validPlatforms.length !== selectedPlatforms.value.length) {
-        selectedPlatforms.value = validPlatforms
-      }
+    [availablePlatforms, isRecalled],
+    ([available]) => {
+      if (available.length === 0) return
+      lastAvailable.value = available
+      const isEveryStored = available.every(platform => setting.value.includes(platform))
+      if (isEveryStored) rewriteSetting(name, [])
     },
     { immediate: true }
   )
 
-  const togglePlatform = (platform: string) => {
-    if (selectedPlatforms.value.includes(platform)) {
-      selectedPlatforms.value = selectedPlatforms.value.filter(p => p !== platform)
-    } else {
-      selectedPlatforms.value = [...selectedPlatforms.value, platform]
-    }
+  const findSelected = () => {
+    if (isNoneSelected.value) return []
+    if (options.value.length === 0) return setting.value
+    const selected = options.value.filter(platform => setting.value.includes(platform))
+    return selected.length > 0 ? selected : options.value
   }
 
-  const toggleAllPlatforms = () => {
-    if (selectedPlatforms.value.length === availablePlatforms.value.length) {
-      selectedPlatforms.value = []
-    } else {
-      selectedPlatforms.value = [...availablePlatforms.value]
-    }
-  }
-
-  const activePlatforms = computed(() =>
-    getFilterParam(selectedPlatforms.value, availablePlatforms.value)
+  const selectedPlatforms = computed<string[]>(previous =>
+    replaceEqualDeep(previous, findSelected())
   )
+
+  const isEverySelected = (platforms: string[]) => platforms.length === options.value.length
+
+  const select = (platforms: string[]) => {
+    isNoneSelected.value = platforms.length === 0
+    setting.value = isEverySelected(platforms) ? [] : platforms
+  }
+
+  const togglePlatform = (platform: string) => {
+    const selected = selectedPlatforms.value
+    select(
+      selected.includes(platform)
+        ? selected.filter(other => other !== platform)
+        : [...selected, platform]
+    )
+  }
+
+  const toggleAllPlatforms = () =>
+    select(isEverySelected(selectedPlatforms.value) ? [] : options.value)
+
+  const activePlatforms = computed(() => getFilterParam(selectedPlatforms.value, options.value))
 
   return { selectedPlatforms, activePlatforms, togglePlatform, toggleAllPlatforms }
 }

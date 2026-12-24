@@ -1,5 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
+import { nextTick } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
+import { setPlatformDisplayNames } from '../../utils/platform-utils'
 import PlatformFilter from './platform-filter.vue'
 
 enableAutoUnmount(afterEach)
@@ -16,6 +18,15 @@ describe('PlatformFilter', () => {
     const wrapper = createWrapper()
 
     expect(wrapper.findAll('button')).toHaveLength(AVAILABLE.length + 1)
+  })
+
+  it('names the chips once the display names arrive after them', async () => {
+    const wrapper = createWrapper()
+
+    setPlatformDisplayNames([{ name: 'LIGHTYEAR', displayName: 'Lightyear Õ' }])
+    await nextTick()
+
+    expect(wrapper.find('.platform-btn').text()).toBe('Lightyear Õ')
   })
 
   it('offers to clear the selection while every platform is selected', () => {

@@ -7,7 +7,12 @@
     <div class="grid grid-cols-12 gap-x-6">
       <div class="col-span-12 md:col-span-4">
         <form @submit.prevent>
-          <div v-for="(field, key) in formFields" :key="key" class="mb-4">
+          <div
+            v-for="(field, key) in formFields"
+            :key="key"
+            v-memo="[form[key as keyof typeof form], isRecalling]"
+            class="mb-4"
+          >
             <label :for="key" class="form-label">{{ field.label }}:</label>
             <input
               v-model.number="form[key as keyof typeof form]"
@@ -16,7 +21,9 @@
               class="form-control"
               :step="field.step"
               :min="field.min"
+              :readonly="isRecalling"
               required
+              @input="edit(key)"
               @wheel="blurOnWheel"
             />
           </div>
@@ -74,6 +81,7 @@
 
 <script setup lang="ts">
 import { useCalculator } from '../composables/use-calculator'
+import { isRecalling } from '../composables/use-setting'
 import { blurOnWheel } from '../utils/dom'
 import { formatCurrency } from '../utils/formatters'
 import LineChart from './charts/line-chart.vue'
@@ -83,7 +91,7 @@ import DataTable, { type ColumnDefinition } from './shared/data-table.vue'
 import AppButton from './shared/app-button.vue'
 import { useConfirm } from '../composables/use-confirm'
 
-const { form, isLoading, yearSummary, portfolioData, calculationResult, resetCalculator } =
+const { form, isLoading, yearSummary, portfolioData, calculationResult, resetCalculator, edit } =
   useCalculator()
 
 const { confirm } = useConfirm()

@@ -34,4 +34,13 @@ describe('currency-flag', () => {
     await wrapper.find('img').trigger('error')
     expect(img.style.display).toBe('none')
   })
+
+  it('shows the flag of the next currency after one failed to load', async () => {
+    const wrapper = mount(CurrencyFlag, { props: { currency: 'USD' } })
+    await wrapper.find('img').trigger('error')
+
+    await wrapper.setProps({ currency: 'EUR' })
+
+    expect(wrapper.find<HTMLImageElement>('img').element.style.display).toBe('')
+  })
 })

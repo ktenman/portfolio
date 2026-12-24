@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import {
   describeRange,
@@ -8,7 +8,10 @@ import {
   useChartRange,
   usePriceChangePeriod,
 } from './use-time-range'
-import { TimeRange } from '../models/generated/domain-models'
+import { SettingName, TimeRange } from '../models/generated/domain-models'
+import { preferencesService } from '../services/api'
+
+vi.mock('../services/api', () => ({ preferencesService: { saveSetting: vi.fn() } }))
 
 describe('useTimeRange', () => {
   beforeEach(() => {
@@ -133,6 +136,17 @@ describe('useTimeRange', () => {
     selectedRange.value = TimeRange.THREE_YEARS
 
     expect(selectedPeriod.value).toBe(TimeRange.ONE_DAY)
+  })
+
+  it.each([
+    [SettingName.SUMMARY_CHART_RANGE, useChartRange],
+    [SettingName.PRICE_CHANGE_PERIOD, usePriceChangePeriod],
+  ])('should save a chosen %s', async (name, useRange) => {
+    useRange().value = TimeRange.TWO_YEARS
+
+    await flushPromises()
+
+    expect(preferencesService.saveSetting).toHaveBeenCalledWith(name, TimeRange.TWO_YEARS)
   })
 
   it('should split a range into its unit and length', () => {

@@ -1,5 +1,6 @@
-import { ref, watch, nextTick, type Ref } from 'vue'
-import { useLocalStorage } from '@vueuse/core'
+import { computed, type ComputedRef, type WritableComputedRef } from 'vue'
+import { SettingName } from '../models/generated/domain-models'
+import { useSetting } from './use-setting'
 
 export type QuickDatePreset =
   | 'today'
@@ -31,20 +32,12 @@ export const QUICK_DATE_OPTIONS: QuickDateOption[] = [
   { preset: 'max', label: 'MAX' },
 ]
 
-export interface UseQuickDatesOptions {
-  fromDateKey: string
-  untilDateKey: string
-  selectedQuickDateKey: string
-  onDateSet?: () => void
-}
-
 export interface UseQuickDatesReturn {
-  fromDate: Ref<string>
-  untilDate: Ref<string>
-  selectedQuickDate: Ref<string>
+  fromDate: WritableComputedRef<string>
+  untilDate: WritableComputedRef<string>
+  selectedQuickDate: ComputedRef<string>
   setQuickDate: (preset: QuickDatePreset) => void
   clearDates: () => void
-  formatDateToString: (date: Date) => string
 }
 
 export function formatDateToString(date: Date): string {
@@ -125,42 +118,36 @@ export function getLabelForPreset(preset: QuickDatePreset): string {
   return option?.label ?? ''
 }
 
-export function useQuickDates(options: UseQuickDatesOptions): UseQuickDatesReturn {
-  const fromDate = useLocalStorage<string>(options.fromDateKey, '')
-  const untilDate = useLocalStorage<string>(options.untilDateKey, '')
-  const selectedQuickDate = useLocalStorage<string>(options.selectedQuickDateKey, '')
-  const manualDateChange = ref(false)
+export function useQuickDates(): UseQuickDatesReturn {
+  const storedFrom = useSetting<string>(SettingName.TRANSACTION_FROM_DATE)
+  const storedUntil = useSetting<string>(SettingName.TRANSACTION_UNTIL_DATE)
+  const label = useSetting<string>(SettingName.TRANSACTION_QUICK_DATE)
 
-  watch([fromDate, untilDate], () => {
-    if (!manualDateChange.value) {
-      selectedQuickDate.value = ''
-    }
+  const dates = computed(() => {
+    const option = QUICK_DATE_OPTIONS.find(({ label: name }) => name === label.value)
+    if (!option) return { from: storedFrom.value, until: storedUntil.value }
+    const range = calculateDateRange(option.preset)
+    if (!range) return { from: '', until: '' }
+    return { from: formatDateToString(range.from), until: formatDateToString(range.until) }
   })
 
-  const setQuickDate = (preset: QuickDatePreset) => {
-    manualDateChange.value = true
-    const range = calculateDateRange(preset)
-    fromDate.value = range ? formatDateToString(range.from) : ''
-    untilDate.value = range ? formatDateToString(range.until) : ''
-    selectedQuickDate.value = getLabelForPreset(preset)
-    options.onDateSet?.()
-    nextTick(() => {
-      manualDateChange.value = false
-    })
-  }
-
-  const clearDates = () => {
-    fromDate.value = ''
-    untilDate.value = ''
-    selectedQuickDate.value = ''
+  const save = (from: string, until: string, quickDate: string) => {
+    storedFrom.value = from
+    storedUntil.value = until
+    label.value = quickDate
   }
 
   return {
-    fromDate,
-    untilDate,
-    selectedQuickDate,
-    setQuickDate,
-    clearDates,
-    formatDateToString,
+    fromDate: computed({
+      get: () => dates.value.from,
+      set: from => save(from, dates.value.until, ''),
+    }),
+    untilDate: computed({
+      get: () => dates.value.until,
+      set: until => save(dates.value.from, until, ''),
+    }),
+    selectedQuickDate: computed(() => label.value),
+    setQuickDate: preset => save('', '', getLabelForPreset(preset)),
+    clearDates: () => save('', '', ''),
   }
 }

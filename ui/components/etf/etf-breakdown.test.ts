@@ -1,11 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, mount, flushPromises } from '@vue/test-utils'
 import type { VueWrapper } from '@vue/test-utils'
 import EtfBreakdown from './etf-breakdown.vue'
 import EtfBreakdownStats from './etf-breakdown-stats.vue'
 import EtfBreakdownTable from './etf-breakdown-table.vue'
 import EtfBreakdownChart from './etf-breakdown-chart.vue'
-import { etfBreakdownService, fundReportService, instrumentsService } from '../../services/api'
+import {
+  etfBreakdownService,
+  fundReportService,
+  instrumentsService,
+  preferencesService,
+} from '../../services/api'
 import { TULEVA_SYMBOL } from '../../services/fund-allocation'
 import { Currency } from '../../models/generated/domain-models'
 import type {
@@ -30,7 +35,12 @@ vi.mock('../../services/api', () => ({
   logoService: {
     getLogoUrl: (uuid: string) => `/api/logos/${uuid}`,
   },
+  preferencesService: {
+    saveSetting: vi.fn(),
+  },
 }))
+
+enableAutoUnmount(afterEach)
 
 describe('etf-breakdown', () => {
   const mockHoldings: EtfHoldingBreakdownDto[] = [
@@ -334,6 +344,18 @@ describe('etf-breakdown', () => {
     expect(benchmarkCalls()).toHaveLength(1)
   })
 
+  it('does not fetch the benchmark again when the comparison is switched off and on', async () => {
+    withBenchmarkFund()
+    const wrapper = mountWithChartStub()
+    await flushPromises()
+
+    await wrapper.find('.compare-input').setValue(false)
+    await wrapper.find('.compare-input').setValue(true)
+    await flushPromises()
+
+    expect(benchmarkCalls()).toHaveLength(1)
+  })
+
   it('compares sectors against the benchmark without opening Industries', async () => {
     withBenchmarkFund()
 
@@ -366,6 +388,26 @@ describe('etf-breakdown', () => {
       wrapper.find('.compare-toggle').text(),
       localStorage.getItem('portfolio_benchmark_compare'),
     ]).toEqual(['vs VGLA', 'false'])
+  })
+
+  it('saves the chosen tab, view and comparison', async () => {
+    withBenchmarkFund()
+    const wrapper = mountWithChartStub()
+    await flushPromises()
+
+    await clickTab(wrapper, 'Industries')
+    await clickTab(wrapper, 'Countries')
+    await wrapper.findAll('.view-btn')[1].trigger('click')
+    await wrapper.findAll('.view-btn')[0].trigger('click')
+    await wrapper.find('.compare-input').setValue(false)
+    await wrapper.find('.compare-input').setValue(true)
+    await flushPromises()
+
+    expect(Object.fromEntries(vi.mocked(preferencesService.saveSetting).mock.calls)).toEqual({
+      ETF_BREAKDOWN_TAB: 'countries',
+      ETF_BREAKDOWN_VIEW: 'donut',
+      BENCHMARK_COMPARE: true,
+    })
   })
 
   it('hides the compare toggle when the benchmark fund returns no holdings', async () => {
