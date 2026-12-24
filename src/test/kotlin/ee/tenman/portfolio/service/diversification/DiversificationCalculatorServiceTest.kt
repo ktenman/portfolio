@@ -366,6 +366,19 @@ class DiversificationCalculatorServiceTest {
   }
 
   @Test
+  fun `should describe a company by its heaviest holding when the rows come unsorted`() {
+    val etf = createInstrument(1L, "VWCE")
+    val light = createHolding(1L, "GOOG", "Alphabet Inc", IndustrySector.DIGITAL_HARDWARE, "US", "United States")
+    val heavy = createHolding(2L, "GOOGL", "ALPHABET INC", IndustrySector.DIGITAL_HARDWARE, "US", "United States")
+    val positions = listOf(createPosition(etf, light, BigDecimal("1.5")), createPosition(etf, heavy, BigDecimal("2.5")))
+    setupMocks(listOf(etf), positions)
+
+    val holdings = service.calculate(createRequest(AllocationDto(1L, BigDecimal("100")))).holdings
+
+    expect(holdings.map { it.ticker }).toEqual(listOf("GOOGL"))
+  }
+
+  @Test
   @Timeout(value = 5, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
   fun `should aggregate fifty thousand distinct holdings within five seconds`() {
     val etf = createInstrument(1L, "VGLA")
@@ -393,7 +406,7 @@ class DiversificationCalculatorServiceTest {
   ) {
     val ids = instruments.map { it.id }
     every { instrumentRepository.findAllById(ids) } returns instruments
-    every { etfPositionRepository.findLatestPositionsByEtfIds(ids) } returns positions
+    every { etfPositionRepository.findLatestHoldingRowsByEtfIds(ids) } returns positions.map { it.toRow() }
   }
 
   private fun createRequest(vararg allocations: AllocationDto) = DiversificationCalculatorRequestDto(allocations.toList())

@@ -96,9 +96,6 @@ fov.ee {
         path /assets/* *.js *.css *.svg /apple-touch-icon.png
     }
     handle @static_assets {
-        header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate"
-        header Pragma "no-cache"
-        header Expires "0"
         reverse_proxy frontend:80
     }
 

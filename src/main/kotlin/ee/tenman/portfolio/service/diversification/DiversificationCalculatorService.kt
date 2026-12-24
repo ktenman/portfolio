@@ -1,7 +1,6 @@
 package ee.tenman.portfolio.service.diversification
 
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.DIVERSIFICATION_ETFS_CACHE
-import ee.tenman.portfolio.domain.EtfHolding
 import ee.tenman.portfolio.domain.IndustrySector
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.domain.ProviderName
@@ -16,6 +15,7 @@ import ee.tenman.portfolio.dto.DiversificationSectorDto
 import ee.tenman.portfolio.dto.EtfDetailDto
 import ee.tenman.portfolio.dto.LargestPositionDto
 import ee.tenman.portfolio.model.diversification.AggregatedHolding
+import ee.tenman.portfolio.model.holding.HoldingPositionRow
 import ee.tenman.portfolio.repository.EtfPositionRepository
 import ee.tenman.portfolio.repository.InstrumentRepository
 import ee.tenman.portfolio.service.etf.HoldingAggregationService
@@ -76,14 +76,18 @@ class DiversificationCalculatorService(
     return instrumentRepository.findBySymbolIn(holdings.keys.toList()).map { detail(it, holdings.getValue(it.symbol).name) }
   }
 
-  private fun syntheticHoldings(): Map<String, EtfHolding> {
+  private fun syntheticHoldings(): Map<String, HoldingPositionRow> {
     val funds = instrumentRepository.findByProviderName(ProviderName.SYNTHETIC)
     if (funds.isEmpty()) return emptyMap()
-    return etfPositionRepository
-      .findLatestPositionsByEtfIds(funds.map { it.id })
-      .mapNotNull { position -> position.holding.ticker?.let { it to position.holding } }
+    return latestHoldings(funds.map { it.id })
+      .mapNotNull { holding -> holding.ticker?.let { it to holding } }
       .toMap()
   }
+
+  private fun latestHoldings(etfIds: List<Long>): List<HoldingPositionRow> =
+    etfPositionRepository
+      .findLatestHoldingRowsByEtfIds(etfIds)
+      .sortedWith(compareBy<HoldingPositionRow> { it.etfInstrumentId }.thenByDescending { it.weightPercentage })
 
   private fun detail(
     instrument: Instrument,
@@ -104,13 +108,13 @@ class DiversificationCalculatorService(
   private fun holdingWeights(
     instrumentIds: List<Long>,
     instruments: Map<Long, Instrument>,
-  ): Map<Long, List<Pair<EtfHolding, BigDecimal>>> {
-    val own =
-      etfPositionRepository
-        .findLatestPositionsByEtfIds(instrumentIds)
-        .groupBy({ it.etfInstrument.id }, { it.holding to it.weightPercentage })
+  ): Map<Long, List<HoldingPositionRow>> {
+    val own = latestHoldings(instrumentIds).groupBy { it.etfInstrumentId }
     val coins = syntheticHoldings()
-    val single = instruments.values.mapNotNull { instrument -> coins[instrument.symbol]?.let { instrument.id to listOf(it to HUNDRED) } }
+    val single =
+      instruments.values.mapNotNull { instrument ->
+        coins[instrument.symbol]?.let { instrument.id to listOf(it.copy(weightPercentage = HUNDRED)) }
+      }
     return single.toMap() + own
   }
 
@@ -166,7 +170,7 @@ class DiversificationCalculatorService(
 
   private fun aggregateHoldings(
     allocations: List<AllocationDto>,
-    weights: Map<Long, List<Pair<EtfHolding, BigDecimal>>>,
+    weights: Map<Long, List<HoldingPositionRow>>,
     instruments: Map<Long, Instrument>,
   ): Map<String, AggregatedHolding> =
     allocations
@@ -180,11 +184,11 @@ class DiversificationCalculatorService(
 
   private fun weightedHoldings(
     allocation: AllocationDto,
-    weights: Map<Long, List<Pair<EtfHolding, BigDecimal>>>,
+    weights: Map<Long, List<HoldingPositionRow>>,
     instruments: Map<Long, Instrument>,
   ): List<AggregatedHolding> {
     val instrument = instruments[allocation.instrumentId] ?: return emptyList()
-    return weights[allocation.instrumentId].orEmpty().map { (holding, weight) ->
+    return weights[allocation.instrumentId].orEmpty().map { holding ->
       AggregatedHolding(
         name = holding.name,
         ticker = holding.ticker,
@@ -192,7 +196,8 @@ class DiversificationCalculatorService(
         industry = resolveIndustry(holding),
         countryCode = holding.countryCode,
         countryName = holding.countryName,
-        percentage = weight.multiply(allocation.percentage).divide(HUNDRED, CALCULATION_SCALE, RoundingMode.HALF_UP),
+        percentage =
+          holding.weightPercentage.multiply(allocation.percentage).divide(HUNDRED, CALCULATION_SCALE, RoundingMode.HALF_UP),
         etfSymbols = setOf(instrument.symbol),
       )
     }
@@ -221,7 +226,7 @@ class DiversificationCalculatorService(
       }.filter { it.percentage.signum() > 0 }
       .sortedByDescending { it.percentage }
 
-  private fun resolveIndustry(holding: EtfHolding): String? {
+  private fun resolveIndustry(holding: HoldingPositionRow): String? {
     if (holding.sector == IndustrySector.CRYPTOCURRENCY) return IndustrySector.CRYPTOCURRENCY.displayName
     return holding.industry?.displayName
   }

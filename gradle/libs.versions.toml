@@ -84,6 +84,9 @@ telegrambots-spring-boot-starter = { module = "org.telegram:telegrambots-spring-
 # MinIO
 minio = { module = "io.minio:minio", version.ref = "minio" }
 
+# GraalVM
+graalvm-nativeimage = { module = "org.graalvm.sdk:nativeimage", version = "25.0.2" }
+
 # WireMock
 wiremock-spring-boot = { module = "org.wiremock.integrations:wiremock-spring-boot", version = "4.4.3" }
 

@@ -548,8 +548,9 @@ def check_traces():
 
 
 def check_caddy_routes():
-    stubs = (':80 {\n\trespond "frontend {uri}"\n}\n'
-             ':8083 {\n\t@guest not header Cookie user=1\n\tredir @guest /login?redirect={header.X-Forwarded-Uri}\n\trespond 200\n}\n'
+    root = ROOT.parent
+    nginx = re.search(r'^FROM (nginx:\S+)$', (root / 'ui/Dockerfile').read_text(), re.M).group(1)
+    stubs = (':8083 {\n\t@guest not header Cookie user=1\n\tredir @guest /login?redirect={header.X-Forwarded-Uri}\n\trespond 200\n}\n'
              ':9090 {\n\trespond "prometheus {uri}"\n}\n'
              ':9093 {\n\trespond "alertmanager {uri}"\n}\n'
              ':3000 {\n\trespond "grafana {uri}"\n}\n'
@@ -559,22 +560,28 @@ def check_caddy_routes():
         directory.chmod(0o755)
         (directory / 'stubs').write_text(stubs)
         (directory / 'Caddyfile').write_text('{\n\tlocal_certs\n\tskip_install_trust\n}\n'
-                                             + (ROOT.parent / 'Caddyfile').read_text())
+                                             + (root / 'Caddyfile').read_text())
+        (directory / 'html/assets').mkdir(parents=True)
+        (directory / 'html/index.html').write_text('page')
+        (directory / 'html/assets/index-Bq7.js').write_text('code')
         network = 'monitoring-caddy-' + uuid.uuid4().hex[:12]
         run('docker', 'network', 'create', network)
         containers = []
         try:
-            for aliases, config in ((('frontend', 'auth', 'prometheus', 'alertmanager', 'grafana', 'transmission'), 'stubs'), ((), 'Caddyfile')):
+            containers.append(run('docker', 'run', '-d', '--network', network, '--network-alias', 'frontend',
+                                  '-v', f'{root}/ui/frontend-nginx.conf:/etc/nginx/conf.d/default.conf:ro',
+                                  '-v', f'{directory}/html:/usr/share/nginx/html:ro', nginx).stdout.strip())
+            for aliases, config in ((('auth', 'prometheus', 'alertmanager', 'grafana', 'transmission'), 'stubs'), ((), 'Caddyfile')):
                 flags = [flag for alias in aliases for flag in ('--network-alias', alias)]
                 containers.append(run('docker', 'run', '-d', '--network', network, *flags, '-v', f'{directory}:/test:ro',
                                       CADDY, 'caddy', 'run', '--config', f'/test/{config}', '--adapter', 'caddyfile')
                                   .stdout.strip())
             caddy = containers[-1]
 
-            def fetch(path, cookie='user=0', host='fov.ee'):
+            def fetch(path, cookie='user=0', host='fov.ee', show='%{redirect_url}'):
                 return run('docker', 'exec', caddy, 'curl', '-s', '--cacert', '/data/caddy/pki/authorities/local/root.crt',
                            '--resolve', f'{host}:443:127.0.0.1', '-H', f'Cookie: {cookie}',
-                           '-w', '|%{http_code}|%{redirect_url}', f'https://{host}{path}', check=False).stdout
+                           '-w', '|%{http_code}|' + show, f'https://{host}{path}', check=False).stdout
 
             try:
                 wait_for(lambda: fetch('/') == '|302|https://fov.ee/login?redirect=/', timeout=30)
@@ -596,14 +603,21 @@ def check_caddy_routes():
                 'Transmission serves from its sub-path, so Caddy must keep the prefix and stay above the static asset routes'
             assert fetch('/transmission') == '|302|https://fov.ee/transmission/web/'
             assert fetch('/', host='t.fov.ee') == '|302|https://fov.ee/transmission/web/'
-            assert fetch('/', 'user=1') == 'frontend /|200|'
+            assert fetch('/', 'user=1') == 'page|200|'
             assert fetch('/calculator') == '|302|https://fov.ee/login?redirect=/calculator'
             assert fetch('/api/calculator') == '|302|https://fov.ee/login?redirect=/api/calculator'
+            cached = '%header{cache-control}'
+            assert fetch('/assets/index-Bq7.js', show=cached) == 'code|200|public, max-age=31536000, immutable', \
+                'browsers must keep the code files, whose names change with their contents, or every visit downloads the app again'
+            assert fetch('/assets/index-gone.js', show=cached).endswith('|404|'), \
+                'a missing code file must answer 404 without a cache time, or browsers would keep the wrong answer for a year'
+            assert fetch('/calculator', 'user=1', show=cached) == 'page|200|no-store', \
+                'browsers must ask for the page on every visit, because it names the code files of the current version'
         finally:
             for container in containers:
                 run('docker', 'rm', '-f', container, check=False)
             run('docker', 'network', 'rm', network, check=False)
-    print('Caddy serves Prometheus, Alertmanager, Grafana and Transmission behind the app login')
+    print('Caddy serves Prometheus, Alertmanager, Grafana and Transmission behind the app login, and lets browsers keep the code files')
 
 
 def workflow_step(workflow, name):

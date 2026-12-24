@@ -112,6 +112,6 @@ interface EtfPositionRepository : JpaRepository<EtfPosition, Long> {
     @Param("etfInstrumentIds") etfInstrumentIds: List<Long>,
   ): List<HoldingPositionRow>
 
-  @Query("SELECT DISTINCT ep.etfInstrument.id FROM EtfPosition ep")
+  @Query("SELECT i.id FROM Instrument i WHERE EXISTS (SELECT 1 FROM EtfPosition ep WHERE ep.etfInstrument.id = i.id)")
   fun findDistinctEtfInstrumentIds(): List<Long>
 }

@@ -70,6 +70,7 @@ dependencies {
 
   implementation(libs.minio)
 
+  compileOnly(libs.graalvm.nativeimage)
   developmentOnly(libs.spring.boot.docker.compose)
   runtimeOnly(libs.postgresql)
   testImplementation(libs.spring.boot.starter.test) {
