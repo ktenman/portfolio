@@ -1,6 +1,6 @@
 import { ref, computed } from 'vue'
 import type { Ref } from 'vue'
-import { useDebounceFn } from '@vueuse/core'
+import { tryOnScopeDispose, useDebounceFn } from '@vueuse/core'
 import { diversificationService } from '../services/api'
 import { BENCHMARK_SYMBOL } from '../constants/benchmarks'
 import { formatTickerSymbol } from '../utils/ticker-symbol'
@@ -109,6 +109,7 @@ export function useDiversificationResult(
   }
 
   const debouncedCalculate = useDebounceFn(calculateDiversification, 500)
+  tryOnScopeDispose(debouncedCalculate.cancel)
 
   const breakdowns = computed(() => toBreakdowns(result.value))
 
