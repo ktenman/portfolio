@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
@@ -59,6 +59,8 @@ describe('DiversificationCalculator with a stored table', () => {
     listFunds([createEtf(), createEtf({ instrumentId: 2 })])
     vi.mocked(instrumentsService.getAll).mockReturnValue(new Promise(() => {}))
   })
+
+  afterEach(() => vi.useRealTimers())
 
   it('shows no table to edit until the stored one is known', async () => {
     const answer = deferred<CachedState>()
@@ -185,6 +187,18 @@ describe('DiversificationCalculator with a stored table', () => {
     const wrapper = await openPage()
 
     expect(table(wrapper).props('allocations')).toEqual([{ instrumentId: 1, value: 35 }])
+  })
+
+  it('calculates nothing once the page is left', async () => {
+    vi.useFakeTimers()
+    vi.mocked(diversificationService.getConfig).mockResolvedValue(stored())
+    const wrapper = await openPage()
+    table(wrapper).vm.$emit('update:allocation', 0, { instrumentId: 1, value: 35 })
+
+    wrapper.unmount()
+    vi.runAllTimers()
+
+    expect(diversificationService.calculate).not.toHaveBeenCalled()
   })
 
   it.each([
