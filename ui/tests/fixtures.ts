@@ -17,6 +17,7 @@ import { buildMonthlyProfit } from '../services/monthly-profit'
 import type { PeriodProfit } from '../services/period-profit'
 import { mergeHistoricalWithCurrent } from '../services/summary-aggregator'
 import { buildWeeklyProfit } from '../services/weekly-profit'
+import { buildYearlyProfit } from '../services/yearly-profit'
 import { SERIES_RESPONSE, TODAY_SUMMARY } from './visual/summary-fixture'
 import { addDays, isoWeekOf } from '../utils/iso-dates'
 
@@ -170,20 +171,23 @@ export const createDailyProfitCalendar = (
 export const createMonthlyProfit = (
   rows: PortfolioSummaryDto[] = mergeHistoricalWithCurrent(SERIES_RESPONSE, TODAY_SUMMARY),
   today = '2026-01-15'
-): PeriodProfit => {
-  const model = buildMonthlyProfit(rows, today)
-  if (!model) throw new Error('expected a monthly profit')
-  return model
-}
+): PeriodProfit => buildMonthlyProfit(rows, today)!
 
 export const createWeeklyProfit = (
   rows: PortfolioSummaryDto[] = mergeHistoricalWithCurrent(SERIES_RESPONSE, TODAY_SUMMARY),
   today = '2026-01-15'
-): PeriodProfit => {
-  const model = buildWeeklyProfit(rows, today)
-  if (!model) throw new Error('expected a weekly profit')
-  return model
-}
+): PeriodProfit => buildWeeklyProfit(rows, today)!
+
+export const createYearlyProfit = (
+  rows: PortfolioSummaryDto[] = [
+    createCalendarRow('2023-03-01', 0),
+    createCalendarRow('2023-12-31', 8000),
+    createCalendarRow('2024-12-31', 5000),
+    createCalendarRow('2025-12-31', 17000),
+    createCalendarRow('2026-12-24', 17500),
+  ],
+  today = '2026-12-24'
+): PeriodProfit => buildYearlyProfit(rows, today)!
 
 export const createMissingMonthRows = (): PortfolioSummaryDto[] => [
   createCalendarRow('2021-06-30', 0),

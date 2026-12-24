@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { createMissingWeekProfit, createWeeklyProfit } from '../../tests/fixtures'
-import { cellNamed, gridOf, pressKey, selections } from '../../tests/test-utils'
+import { cellNamed, pressKey, selections } from '../../tests/test-utils'
 import type { PeriodProfit } from '../../services/period-profit'
 import { periodYears } from '../../services/period-profit-years'
 import WeeklyProfitGrid from './weekly-profit-grid.vue'
@@ -66,19 +66,6 @@ describe('WeeklyProfitGrid', () => {
     ).toEqual([['bg-gain-step-1'], ['bg-gain'], ['bg-change-flat'], ['bg-loss-step-2']])
   })
 
-  it('names the map and describes the selected week', () => {
-    const wrapper = mountGrid()
-    const grid = gridOf(wrapper)
-    const week = cellNamed(wrapper, 'Week 52 · 22 Dec – 28 Dec 2025')
-
-    expect([
-      grid.attributes('aria-label'),
-      grid.attributes('tabindex'),
-      grid.attributes('aria-describedby'),
-      week.attributes('aria-current'),
-    ]).toEqual(['Weekly profit map', '0', week.attributes('id'), 'true'])
-  })
-
   it('draws a missing week as a named dashed slot that cannot be selected', async () => {
     const wrapper = mountGrid(createMissingWeekProfit(), '2026-W10')
     const missing = wrapper.find('[aria-label="Week 10 · 3 Mar – 9 Mar 2025, no daily summary"]')
@@ -117,35 +104,5 @@ describe('WeeklyProfitGrid', () => {
     pressKey(middle, { key: 'ArrowDown' })
 
     expect([selections(first), selections(middle)]).toEqual([undefined, undefined])
-  })
-
-  it('ignores keys with modifiers', () => {
-    const wrapper = mountGrid()
-
-    const prevented = pressKey(wrapper, { key: 'ArrowLeft', ctrlKey: true })
-
-    expect([prevented, selections(wrapper)]).toEqual([false, undefined])
-  })
-
-  it('selects on click and focuses the grid', async () => {
-    const wrapper = mountGrid()
-
-    await cellNamed(wrapper, 'Week 51 · 15 Dec – 21 Dec 2025').trigger('click')
-
-    expect([selections(wrapper), document.activeElement]).toEqual([
-      ['2025-W51'],
-      gridOf(wrapper).element,
-    ])
-  })
-
-  it('previews with a mouse but not with touch', async () => {
-    const wrapper = mountGrid()
-    const week = cellNamed(wrapper, 'Week 51 · 15 Dec – 21 Dec 2025')
-
-    await week.trigger('pointerenter', { pointerType: 'mouse' })
-    await week.trigger('pointerenter', { pointerType: 'touch' })
-    await gridOf(wrapper).trigger('pointerleave')
-
-    expect(wrapper.emitted('preview')).toEqual([['2025-W51'], [null]])
   })
 })

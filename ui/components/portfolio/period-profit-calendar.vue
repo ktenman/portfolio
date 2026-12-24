@@ -51,7 +51,7 @@
     <p class="sr-only" role="status">{{ announcement }}</p>
   </div>
   <alert-message v-else-if="model === null" variant="info" role="none">
-    {{ PERIOD_INTERVALS[interval].notEnough }}
+    {{ notEnough(interval) }}
   </alert-message>
   <div
     v-else
@@ -75,7 +75,11 @@
 <script lang="ts" setup>
 import { computed, ref, toRef, watch } from 'vue'
 import { usePeriodSelection } from '../../composables/use-period-selection'
-import { PERIOD_INTERVALS, type PeriodInterval } from '../../composables/use-summary-interval'
+import {
+  notEnough,
+  PERIOD_INTERVALS,
+  type PeriodInterval,
+} from '../../composables/use-summary-interval'
 import { movePeriod, type PeriodProfit } from '../../services/period-profit'
 import { hasMissingPeriod, periodYears, yearNotes } from '../../services/period-profit-years'
 import { formatFullDate } from '../../utils/iso-dates'
@@ -87,6 +91,7 @@ import PeriodProfitCompact from './period-profit-compact.vue'
 import PeriodProfitFigures from './period-profit-figures.vue'
 import PeriodProfitPanel from './period-profit-panel.vue'
 import WeeklyProfitGrid from './weekly-profit-grid.vue'
+import YearlyProfitGrid from './yearly-profit-grid.vue'
 
 const props = defineProps<{
   interval: PeriodInterval
@@ -97,7 +102,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{ retry: [] }>()
 
-const GRIDS = { weekly: WeeklyProfitGrid, monthly: MonthlyProfitGrid }
+const GRIDS = { weekly: WeeklyProfitGrid, monthly: MonthlyProfitGrid, yearly: YearlyProfitGrid }
 
 const { period, preview, previewKey, announcement, select } = usePeriodSelection(
   toRef(() => props.model)

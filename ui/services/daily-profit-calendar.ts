@@ -9,6 +9,7 @@ import {
   addDays,
   daysBetween,
   formatDayMonth,
+  formatDayRange,
   formatFullDate,
   mondayIndex,
   monthName,
@@ -135,6 +136,7 @@ export const closingTexts = (row: PortfolioSummaryDto, rank: string, isOpen: boo
 
 export const gapText = (first: string, last: string): string => {
   if (first === last) return formatDayMonth(last)
+  if (daysBetween(first, last) + 1 >= 365) return formatDayRange(first, last)
   const sameMonth = first.slice(0, 7) === last.slice(0, 7)
   return `${sameMonth ? Number(first.slice(8)) : formatDayMonth(first)} to ${formatDayMonth(last)}`
 }

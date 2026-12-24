@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { renderWithProviders } from '../tests/test-utils'
-import { createMonthlyProfit, createWeeklyProfit } from '../tests/fixtures'
+import { createMonthlyProfit, createWeeklyProfit, createYearlyProfit } from '../tests/fixtures'
 import { STORAGE_KEYS } from '../constants'
 import { SettingName } from '../models/generated/domain-models'
 import { preferencesService } from '../services/api'
@@ -10,7 +10,7 @@ import { writeLocal } from './use-setting'
 import type { PeriodProfit } from '../services/period-profit'
 import { toasts } from './use-toast'
 import {
-  PERIOD_INTERVALS,
+  notEnough,
   useStoredInterval,
   useSummaryInterval,
   type SummaryInterval,
@@ -81,11 +81,8 @@ const storedSwitch = async () => {
   return setup()
 }
 
-it('explains why there is no weekly or monthly model', () =>
-  expect([PERIOD_INTERVALS.weekly.notEnough, PERIOD_INTERVALS.monthly.notEnough]).toEqual([
-    'Not enough daily summary history to calculate weekly changes.',
-    'Not enough daily summary history to calculate monthly changes.',
-  ]))
+it('explains why there is no yearly model', () =>
+  expect(notEnough('yearly')).toBe('Not enough daily summary history to calculate yearly changes.'))
 
 describe('useSummaryInterval', () => {
   beforeEach(() => {
@@ -100,32 +97,25 @@ describe('useSummaryInterval', () => {
     expect([interval.value, view.value]).toEqual(['daily', 'daily'])
   })
 
-  it.each(['Monthly', '"monthly"', '', 'yearly'])('opens Daily for the stored value %j', value => {
+  it.each(['Monthly', '"monthly"', '', 'hourly'])('opens Daily for the stored value %j', value => {
     localStorage.setItem(KEY, value)
 
     expect(setup().interval.value).toBe('daily')
   })
 
-  it('restores a stored Monthly silently', async () => {
-    localStorage.setItem(KEY, 'monthly')
+  it.each([
+    ['monthly', createMonthlyProfit],
+    ['weekly', createWeeklyProfit],
+    ['yearly', createYearlyProfit],
+  ])('restores a stored %s interval silently', async (stored, build) => {
+    localStorage.setItem(KEY, stored)
     const { view, source, spoken } = setup()
     const restored = view.value
 
-    source.model.value = createMonthlyProfit()
+    source.model.value = build()
     await nextTick()
 
-    expect([restored, spoken]).toEqual(['monthly', []])
-  })
-
-  it('restores a stored Weekly silently', async () => {
-    localStorage.setItem(KEY, 'weekly')
-    const { view, source, spoken } = setup()
-    const restored = view.value
-
-    source.model.value = createWeeklyProfit()
-    await nextTick()
-
-    expect([restored, spoken]).toEqual(['weekly', []])
+    expect([restored, spoken]).toEqual([stored, []])
   })
 
   it('switches from Monthly to Weekly at once and announces the weekly span', async () => {
@@ -137,13 +127,16 @@ describe('useSummaryInterval', () => {
     expect([views, spoken]).toEqual([['weekly'], ['Weekly profit Jun – Dec 2025']])
   })
 
-  it('reads Loading weeks while Weekly is pending', async () => {
+  it.each([
+    ['weekly', 'Loading weeks'],
+    ['yearly', 'Loading years'],
+  ] as const)('is pending on %s, reading %s', async (next, message) => {
     const { view, choose, loading } = setup()
 
-    choose('weekly')
+    choose(next)
     await nextTick()
 
-    expect([view.value, loading.value]).toEqual(['pending', 'Loading weeks'])
+    expect([view.value, loading.value]).toEqual(['pending', message])
   })
 
   it('returns to Daily with a toast naming Weekly when the history fails', async () => {
@@ -165,7 +158,7 @@ describe('useSummaryInterval', () => {
     source.model.value = null
     await nextTick()
 
-    expect(spoken).toEqual([PERIOD_INTERVALS.weekly.notEnough])
+    expect(spoken).toEqual([notEnough('weekly')])
   })
 
   it('switches to cached months at once and announces the span', async () => {
@@ -208,7 +201,7 @@ describe('useSummaryInterval', () => {
     source.model.value = null
     await nextTick()
 
-    expect(spoken).toEqual([PERIOD_INTERVALS.monthly.notEnough])
+    expect(spoken).toEqual([notEnough('monthly')])
   })
 
   it.each([

@@ -44,7 +44,7 @@ const columns = computed((): ColumnDefinition[] => {
   const name = props.model?.unit.name ?? 'month'
   const label = name.charAt(0).toUpperCase() + name.slice(1)
   return [
-    { key: 'period', label },
+    { key: 'period', label, class: name === 'year' ? 'min-[1440px]:min-w-34' : undefined },
     ...summaryValueColumns,
     { key: 'periodChange', label: `${label} Change`, class: 'text-right!' },
     totalValueColumn,

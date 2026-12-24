@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
-import { PERIOD_INTERVALS, type PeriodInterval } from '../../composables/use-summary-interval'
+import { notEnough, type PeriodInterval } from '../../composables/use-summary-interval'
 import type { PeriodProfit } from '../../services/period-profit'
 import { mergeHistoricalWithCurrent } from '../../services/summary-aggregator'
 import {
@@ -8,6 +8,7 @@ import {
   createMissingMonthRows,
   createMonthlyProfit,
   createWeeklyProfit,
+  createYearlyProfit,
 } from '../../tests/fixtures'
 import { SERIES_RESPONSE, TODAY_SUMMARY } from '../../tests/visual/summary-fixture'
 import PeriodProfitCalendar from './period-profit-calendar.vue'
@@ -52,7 +53,7 @@ describe('PeriodProfitCalendar', () => {
   it('explains when there is not enough history', () => {
     const wrapper = mountCalendar(null)
 
-    expect(wrapper.text()).toBe(PERIOD_INTERVALS.monthly.notEnough)
+    expect(wrapper.text()).toBe(notEnough('monthly'))
   })
 
   it('leaves announcing too little history to the interval switch', () =>
@@ -194,7 +195,7 @@ describe('PeriodProfitCalendar', () => {
   })
 
   it('explains when there is not enough weekly history', () =>
-    expect(mountWeekly(null).text()).toBe(PERIOD_INTERVALS.weekly.notEnough))
+    expect(mountWeekly(null).text()).toBe(notEnough('weekly')))
 
   it('shows the weekly fixture with the latest week selected', () => {
     const wrapper = mountWeekly(createWeeklyProfit())
@@ -213,6 +214,20 @@ describe('PeriodProfitCalendar', () => {
     expect(
       mountWeekly(createWeeklyProfit(), new Error('down')).find('.alert-warning span').text()
     ).toBe('Could not refresh the weekly history. Showing data as of Wed 31 Dec 2025.'))
+
+  it('shows the years with the open year selected', () => {
+    const wrapper = mountCalendar(createYearlyProfit(), null, false, 'yearly')
+
+    expect([
+      wrapper.classes('yearly-profit-calendar'),
+      wrapper.find('.calendar-heading').text(),
+      wrapper.find('.calendar-span').text(),
+      panelLabel(wrapper),
+      arrow(wrapper, 'Next year').attributes('aria-disabled'),
+      wrapper.findAll('.year-grid:not(.compact) .selected').map(year => year.text().slice(0, 4)),
+      wrapper.find('.year-grid.compact .selected').exists(),
+    ]).toEqual([true, 'Yearly profit', '2023 – 2026', '2026 · to 24 Dec', 'true', ['2026'], false])
+  })
 
   it("splits the phone card's months into week bands", () =>
     expect(mountWeekly(createWeeklyProfit()).findAll('.week-bands').length).toBe(8))

@@ -149,6 +149,8 @@ describe('PortfolioSummary interval', () => {
     )
   })
 
+  afterEach(() => vi.useRealTimers())
+
   it('opens Daily by default', async () => {
     const wrapper = mountPage()
 
@@ -161,7 +163,7 @@ describe('PortfolioSummary interval', () => {
     ]).toEqual([true, false, ['Daily']])
   })
 
-  it('offers Daily, Weekly and Monthly', async () => {
+  it('offers Daily, Weekly, Monthly and Yearly', async () => {
     const wrapper = mountPage()
 
     await settle()
@@ -170,7 +172,32 @@ describe('PortfolioSummary interval', () => {
       intervalSwitch(wrapper)
         .findAll('button')
         .map(button => button.text())
-    ).toEqual(['Daily', 'Weekly', 'Monthly'])
+    ).toEqual(['Daily', 'Weekly', 'Monthly', 'Yearly'])
+  })
+
+  it('shows the bars and the table of years after switching to Yearly', async () => {
+    localStorage.setItem(STORAGE_KEYS.SUMMARY_INTERVAL, 'monthly')
+    const wrapper = mountPage()
+    await settle()
+
+    await chip(wrapper, 'Yearly').trigger('click')
+
+    expect([
+      wrapper.findAll('.yearly-profit-calendar .year-grid:not(.compact) .year-row').length,
+      wrapper.find('.yearly-profit-calendar .period-label').text(),
+      wrapper.findAll('tbody tr').length,
+      spoken(wrapper),
+    ]).toEqual([1, '2025 · from 27 Jun', 1, 'Yearly profit 2025'])
+  })
+
+  it('reads the running year as still open', async () => {
+    vi.setSystemTime(new Date(2025, 11, 31, 12))
+    localStorage.setItem(STORAGE_KEYS.SUMMARY_INTERVAL, 'yearly')
+    const wrapper = mountPage()
+
+    await settle()
+
+    expect(wrapper.find('.yearly-profit-calendar .period-detail').text()).toContain('now at')
   })
 
   it('selects the latest week after switching from Monthly', async () => {

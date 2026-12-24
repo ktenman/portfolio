@@ -102,7 +102,7 @@
         @select="choose"
       />
 
-      <template v-if="view === 'monthly' || view === 'weekly'">
+      <template v-if="view !== 'daily' && view !== 'pending'">
         <period-profit-calendar
           :key="`${view} ${selectedPlatforms.join()}`"
           :interval="view"
@@ -158,6 +158,7 @@ import { formatDateToString } from '../composables/use-quick-dates'
 import { useNumberTransition } from '../composables/use-number-transition'
 import {
   INTERVAL_OPTIONS,
+  PERIOD_INTERVALS,
   useStoredInterval,
   useSummaryInterval,
 } from '../composables/use-summary-interval'
@@ -178,8 +179,6 @@ import PlatformFilter from './shared/platform-filter.vue'
 import FilterToggle from './shared/filter-toggle.vue'
 import AlertMessage from './shared/alert-message.vue'
 import { transactionsService } from '../services/api'
-import { buildMonthlyProfit } from '../services/monthly-profit'
-import { buildWeeklyProfit } from '../services/weekly-profit'
 import { STORAGE_KEYS } from '../constants'
 import { REFETCH_INTERVALS } from '../constants/api'
 import { formatCurrencyWithSymbol, formatDate, splitCents } from '../utils/formatters'
@@ -321,9 +320,11 @@ const staleAsOf = computed(() => {
   return formatDate(date)
 })
 
-const monthly = computed(() => historyRows.value && buildMonthlyProfit(historyRows.value, today()))
-const weekly = computed(() => historyRows.value && buildWeeklyProfit(historyRows.value, today()))
-const period = computed(() => (interval.value === 'weekly' ? weekly.value : monthly.value))
+const period = computed(() =>
+  interval.value === 'daily' || !historyRows.value
+    ? undefined
+    : PERIOD_INTERVALS[interval.value].build(historyRows.value, today())
+)
 
 const { view, announcement, choose, loading } = useSummaryInterval(interval, {
   model: period,

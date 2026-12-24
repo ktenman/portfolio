@@ -6,6 +6,7 @@ import {
   createMissingWeekProfit,
   createMonthlyProfit,
   createWeeklyProfit,
+  createYearlyProfit,
 } from '../../tests/fixtures'
 import type { PeriodProfit } from '../../services/period-profit'
 import { periodYears } from '../../services/period-profit-years'
@@ -135,4 +136,14 @@ describe('PeriodProfitCompact', () => {
 
   it('draws a missing week as a dashed band', () =>
     expect(mountWeekly(createMissingWeekProfit()).findAll('.week-band.missing').length).toBe(1))
+
+  it('draws a bar per year instead of dots', () => {
+    const wrapper = mountCompact(createYearlyProfit(), 'Yearly profit')
+
+    expect([
+      wrapper.findAll('.year-grid.compact .year-bar').length,
+      wrapper.find('.dot-grid').exists(),
+      wrapper.find('.compact-head > .sr-only').text(),
+    ]).toEqual([4, false, '2026, to 24 Dec, +€500.00, +0.5%'])
+  })
 })

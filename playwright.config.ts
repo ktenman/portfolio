@@ -9,6 +9,9 @@ const DEDICATED = [
   { name: 'weekly-mobile', spec: 'weekly-calendar', viewport: { width: 390, height: 844 } },
   { name: 'weekly-tablet', spec: 'weekly-calendar', viewport: { width: 768, height: 1024 } },
   { name: 'weekly-desktop', spec: 'weekly-calendar', viewport: { width: 1440, height: 900 } },
+  { name: 'yearly-mobile', spec: 'yearly-calendar', viewport: { width: 390, height: 844 } },
+  { name: 'yearly-tablet', spec: 'yearly-calendar', viewport: { width: 768, height: 1024 } },
+  { name: 'yearly-desktop', spec: 'yearly-calendar', viewport: { width: 1440, height: 900 } },
   { name: 'period-mobile', spec: 'chart-period', viewport: { width: 390, height: 844 } },
   { name: 'period-desktop', spec: 'chart-period', viewport: { width: 1440, height: 900 } },
 ]

@@ -45,22 +45,28 @@ interface PeriodGridEmit {
 }
 
 export const usePeriodGrid = (
-  props: { model: PeriodProfit; selected: string },
+  props: { model: PeriodProfit; selected: string; previewed: string | null },
   emit: PeriodGridEmit
 ) => {
   const grid = useTemplateRef<HTMLElement>('grid')
   const selectedId = useId()
 
-  const currentOf = (key: string) =>
-    key === props.selected ? { id: selectedId, 'aria-current': 'true' as const } : {}
-
-  const onClick = (key: string) => {
-    grid.value?.focus()
-    emit('select', key)
-  }
-
-  const onEnter = (key: string, event: PointerEvent) => {
-    if (event.pointerType !== 'touch') emit('preview', key)
+  const cellOf = ({ key, name }: { key: string; name: string }) => {
+    const selected = key === props.selected
+    return {
+      role: 'img',
+      'aria-label': name,
+      title: name,
+      class: { selected, previewed: !selected && key === props.previewed },
+      ...(selected && { id: selectedId, 'aria-current': 'true' as const }),
+      onClick: () => {
+        grid.value?.focus()
+        emit('select', key)
+      },
+      onPointerenter: (event: PointerEvent) => {
+        if (event.pointerType !== 'touch') emit('preview', key)
+      },
+    }
   }
 
   const onKeydown = (event: KeyboardEvent) => {
@@ -71,5 +77,5 @@ export const usePeriodGrid = (
     if (key) emit('select', key)
   }
 
-  return { selectedId, currentOf, onClick, onEnter, onKeydown }
+  return { selectedId, cellOf, onKeydown }
 }

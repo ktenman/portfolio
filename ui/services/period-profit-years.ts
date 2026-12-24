@@ -81,7 +81,8 @@ const yearOf = (model: PeriodProfit, index: PeriodIndex, year: string): PeriodYe
   const slots = model.unit.yearKeys(year).map(key => slotOf(model, index, key))
   const calendar = model.years.get(year)
   if (!calendar) return withoutResult(year, slots, '', absenceOf(model, year))
-  if (!calendar.isSingle) return withoutResult(year, slots, UNAVAILABLE)
+  if (!calendar.isSingle && model.unit.name !== 'year')
+    return withoutResult(year, slots, UNAVAILABLE)
   return resultOf(year, slots, calendar)
 }
 

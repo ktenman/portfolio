@@ -6,7 +6,6 @@ import { apiRoute, type RouteStub } from './stub'
 import { SERIES_RESPONSE } from './summary-fixture'
 import {
   FIXTURE_TODAY,
-  LAYOUT_TIMEOUT_MS,
   LAYOUT_VIEWPORTS,
   LONG_HISTORY,
   NARROWEST_WIDE,
@@ -14,7 +13,7 @@ import {
   SEVEN_YEARS,
   SMALL_PHONE,
   SYNTHETIC_TODAY,
-  layoutProblems,
+  expectFit,
   openInterval,
   stubHistory,
 } from './profit-history'
@@ -102,13 +101,7 @@ test.describe('layout', () => {
       await openWeekly(page, history.today, history.stub)
       for (const viewport of LAYOUT_VIEWPORTS) {
         await page.setViewportSize(viewport)
-        await expect
-          .configure({ soft: true })
-          .poll(() => layoutProblems(page, CARD, '.week-cell'), {
-            message: `${viewport.width}×${viewport.height}`,
-            timeout: LAYOUT_TIMEOUT_MS,
-          })
-          .toEqual([])
+        await expectFit(page, CARD, '.week-cell')
       }
     })
   }

@@ -1,10 +1,13 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import { SettingName } from '../models/generated/domain-models'
+import { buildMonthlyProfit } from '../services/monthly-profit'
 import type { PeriodProfit } from '../services/period-profit'
+import { buildWeeklyProfit } from '../services/weekly-profit'
+import { buildYearlyProfit } from '../services/yearly-profit'
 import { useSetting } from './use-setting'
 import { useToast } from './use-toast'
 
-export type SummaryInterval = 'daily' | 'weekly' | 'monthly'
+export type SummaryInterval = 'daily' | PeriodInterval
 
 interface IntervalSource {
   model: Readonly<Ref<PeriodProfit | null | undefined>>
@@ -16,16 +19,18 @@ export const INTERVAL_OPTIONS: { value: SummaryInterval; label: string }[] = [
   { value: 'daily', label: 'Daily' },
   { value: 'weekly', label: 'Weekly' },
   { value: 'monthly', label: 'Monthly' },
+  { value: 'yearly', label: 'Yearly' },
 ]
 
 const INTERVALS = INTERVAL_OPTIONS.map(option => option.value)
 
-const notEnough = (interval: string) =>
+export const notEnough = (interval: string) =>
   `Not enough daily summary history to calculate ${interval} changes.`
 
 export const PERIOD_INTERVALS = {
-  weekly: { label: 'Weekly', units: 'weeks', notEnough: notEnough('weekly') },
-  monthly: { label: 'Monthly', units: 'months', notEnough: notEnough('monthly') },
+  weekly: { label: 'Weekly', units: 'weeks', build: buildWeeklyProfit },
+  monthly: { label: 'Monthly', units: 'months', build: buildMonthlyProfit },
+  yearly: { label: 'Yearly', units: 'years', build: buildYearlyProfit },
 }
 
 export type PeriodInterval = keyof typeof PERIOD_INTERVALS
@@ -48,8 +53,8 @@ export const useSummaryInterval = (
   const isPending = ref(false)
   const announcement = ref('')
 
-  const period = computed(() =>
-    interval.value === 'weekly' ? PERIOD_INTERVALS.weekly : PERIOD_INTERVALS.monthly
+  const period = computed(
+    () => PERIOD_INTERVALS[interval.value === 'daily' ? 'monthly' : interval.value]
   )
   const loading = computed(() => `Loading ${period.value.units}`)
 
@@ -73,7 +78,7 @@ export const useSummaryInterval = (
       isPending.value = false
       announcement.value = current
         ? `${period.value.label} profit ${current.span}`
-        : period.value.notEnough
+        : notEnough(interval.value)
     }
   )
 

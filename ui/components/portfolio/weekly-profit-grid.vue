@@ -1,7 +1,7 @@
 <template>
   <div
     ref="grid"
-    class="weekly-grid"
+    class="period-grid weekly-grid"
     role="application"
     aria-label="Weekly profit map"
     tabindex="0"
@@ -42,21 +42,10 @@
         <template v-for="(week, position) in weeks" :key="position">
           <span
             v-if="week?.kind === 'observed'"
-            class="week-cell selectable"
-            :class="[
-              STEP_CLASSES[week.step],
-              {
-                selected: week.key === selected,
-                previewed: week.key === previewed && week.key !== selected,
-              },
-            ]"
+            class="week-cell cursor-pointer"
+            :class="STEP_CLASSES[week.step]"
             :style="{ gridRow: position + 1 }"
-            role="img"
-            :aria-label="week.name"
-            :title="week.name"
-            v-bind="currentOf(week.key)"
-            @click="onClick(week.key)"
-            @pointerenter="onEnter(week.key, $event)"
+            v-bind="cellOf(week)"
           />
           <span
             v-else-if="week"
@@ -103,7 +92,7 @@ const FIRST_MONTH_COLUMN = 2
 const TOTAL_COLUMN = 14
 const FIRST_YEAR_ROW = 2
 
-const { selectedId, currentOf, onClick, onEnter, onKeydown } = usePeriodGrid(props, emit)
+const { selectedId, cellOf, onKeydown } = usePeriodGrid(props, emit)
 
 const tiles = computed(() => props.years.map(weeksByMonth))
 
@@ -118,22 +107,10 @@ const tileOf = (row: number, month: number, weeks: number) => ({
 
 <style scoped>
 .weekly-grid {
-  display: grid;
   grid-template-columns: auto repeat(12, minmax(0, 1fr)) auto;
   grid-template-rows: auto;
   grid-auto-rows: 46px;
   gap: 8px;
-  margin-inline: 2px;
-  border-radius: var(--radius-control);
-  outline: none;
-  font-size: var(--text-label);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.weekly-grid:focus-visible {
-  outline: 2px solid var(--color-brass);
-  outline-offset: 4px;
 }
 
 .month-weeks {
