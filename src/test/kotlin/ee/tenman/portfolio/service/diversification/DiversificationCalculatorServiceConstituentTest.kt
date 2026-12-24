@@ -10,6 +10,7 @@ import ee.tenman.portfolio.domain.ProviderName
 import ee.tenman.portfolio.dto.AllocationDto
 import ee.tenman.portfolio.dto.DiversificationCalculatorRequestDto
 import ee.tenman.portfolio.dto.EtfDetailDto
+import ee.tenman.portfolio.model.holding.HoldingPositionRow
 import ee.tenman.portfolio.repository.EtfPositionRepository
 import ee.tenman.portfolio.repository.InstrumentRepository
 import ee.tenman.portfolio.service.etf.HoldingAggregationService
@@ -120,7 +121,7 @@ class DiversificationCalculatorServiceConstituentTest {
     every { etfPositionRepository.findDistinctEtfInstrumentIds() } returns ids
     every { instrumentRepository.findAllById(ids) } returns etfs + funds
     every { instrumentRepository.findByProviderName(ProviderName.SYNTHETIC) } returns funds
-    every { etfPositionRepository.findLatestPositionsByEtfIds(funds.map { it.id }) } returns positions
+    every { etfPositionRepository.findLatestHoldingRowsByEtfIds(funds.map { it.id }) } returns positions.map { it.toRow() }
     every { instrumentRepository.findBySymbolIn(match { it.toSet() == tickers }) } returns coins
   }
 
@@ -133,8 +134,8 @@ class DiversificationCalculatorServiceConstituentTest {
     val funds = fundPositions.map { it.etfInstrument }.distinct()
     every { instrumentRepository.findAllById(ids) } returns instruments
     every { instrumentRepository.findByProviderName(ProviderName.SYNTHETIC) } returns funds
-    every { etfPositionRepository.findLatestPositionsByEtfIds(funds.map { it.id }) } returns fundPositions
-    every { etfPositionRepository.findLatestPositionsByEtfIds(ids) } returns positions
+    every { etfPositionRepository.findLatestHoldingRowsByEtfIds(funds.map { it.id }) } returns fundPositions.map { it.toRow() }
+    every { etfPositionRepository.findLatestHoldingRowsByEtfIds(ids) } returns positions.map { it.toRow() }
   }
 
   private fun request(vararg allocations: Pair<Long, String>) =
@@ -195,3 +196,16 @@ class DiversificationCalculatorServiceConstituentTest {
     private val SNAPSHOT_DATE = LocalDate.of(2026, 8, 28)
   }
 }
+
+internal fun EtfPosition.toRow() =
+  HoldingPositionRow(
+    etfInstrumentId = etfInstrument.id,
+    weightPercentage = weightPercentage,
+    holdingUuid = holding.uuid,
+    ticker = holding.ticker,
+    name = holding.name,
+    sector = holding.sector,
+    industry = holding.industry,
+    countryCode = holding.countryCode,
+    countryName = holding.countryName,
+  )
