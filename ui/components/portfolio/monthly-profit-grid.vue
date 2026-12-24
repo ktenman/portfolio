@@ -1,7 +1,7 @@
 <template>
   <div
     ref="grid"
-    class="calendar-grid"
+    class="period-grid calendar-grid"
     role="application"
     aria-label="Monthly profit calendar"
     tabindex="0"
@@ -36,21 +36,10 @@
       <template v-for="(slot, index) in year.slots" :key="index">
         <span
           v-if="slot?.kind === 'observed'"
-          class="month-cell selectable rounded-control"
-          :class="[
-            STEP_CLASSES[slot.step],
-            {
-              selected: slot.key === selected,
-              previewed: slot.key === previewed && slot.key !== selected,
-            },
-          ]"
+          class="month-cell cursor-pointer rounded-control"
+          :class="STEP_CLASSES[slot.step]"
           :style="placeOf(row, index)"
-          role="img"
-          :aria-label="slot.name"
-          :title="slot.name"
-          v-bind="currentOf(slot.key)"
-          @click="onClick(slot.key)"
-          @pointerenter="onEnter(slot.key, $event)"
+          v-bind="cellOf(slot)"
         >
           {{ formatMonthCell(slot.percent) }}
         </span>
@@ -97,7 +86,7 @@ const FIRST_MONTH_COLUMN = 2
 const TOTAL_COLUMN = 14
 const FIRST_YEAR_ROW = 2
 
-const { selectedId, currentOf, onClick, onEnter, onKeydown } = usePeriodGrid(props, emit)
+const { selectedId, cellOf, onKeydown } = usePeriodGrid(props, emit)
 
 const placeOf = (row: number, index: number) => ({
   gridRow: row + FIRST_YEAR_ROW,
@@ -109,22 +98,10 @@ const placeOf = (row: number, index: number) => ({
 
 <style scoped>
 .calendar-grid {
-  display: grid;
   grid-template-columns: auto repeat(12, minmax(0, 1fr)) auto;
   grid-template-rows: auto;
   grid-auto-rows: 40px;
   gap: 3px;
-  margin-inline: 2px;
-  border-radius: var(--radius-control);
-  outline: none;
-  font-size: var(--text-label);
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
-}
-
-.calendar-grid:focus-visible {
-  outline: 2px solid var(--color-brass);
-  outline-offset: 4px;
 }
 
 .month-cell {

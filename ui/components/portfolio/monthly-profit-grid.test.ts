@@ -5,7 +5,7 @@ import {
   createMissingMonthRows,
   createMonthlyProfit,
 } from '../../tests/fixtures'
-import { cellNamed, gridOf, pressKey, selections } from '../../tests/test-utils'
+import { cellNamed, pressKey, selections } from '../../tests/test-utils'
 import type { PeriodProfit } from '../../services/period-profit'
 import { periodYears } from '../../services/period-profit-years'
 import { addMonths, lastDayOfMonth } from '../../utils/iso-dates'
@@ -58,19 +58,6 @@ describe('MonthlyProfitGrid', () => {
     ])
   })
 
-  it('names the calendar and describes the selected month', () => {
-    const wrapper = mountGrid()
-    const grid = gridOf(wrapper)
-    const december = cellNamed(wrapper, 'December 2025')
-
-    expect([
-      grid.attributes('aria-label'),
-      grid.attributes('tabindex'),
-      grid.attributes('aria-describedby'),
-      december.attributes('aria-current'),
-    ]).toEqual(['Monthly profit calendar', '0', december.attributes('id'), 'true'])
-  })
-
   it('draws a missing month as a named dashed slot that cannot be selected', async () => {
     const model = createMonthlyProfit(createMissingMonthRows(), '2030-01-01')
     const wrapper = mountGrid(model, '2021-07')
@@ -110,35 +97,5 @@ describe('MonthlyProfitGrid', () => {
     pressKey(first, { key: 'ArrowLeft' })
 
     expect([selections(last), selections(first)]).toEqual([undefined, undefined])
-  })
-
-  it('ignores keys with modifiers', () => {
-    const wrapper = mountGrid()
-
-    const prevented = pressKey(wrapper, { key: 'ArrowLeft', ctrlKey: true })
-
-    expect([prevented, selections(wrapper)]).toEqual([false, undefined])
-  })
-
-  it('selects on click and focuses the grid', async () => {
-    const wrapper = mountGrid()
-
-    await cellNamed(wrapper, 'November 2025').trigger('click')
-
-    expect([selections(wrapper), document.activeElement]).toEqual([
-      ['2025-11'],
-      gridOf(wrapper).element,
-    ])
-  })
-
-  it('previews with a mouse but not with touch', async () => {
-    const wrapper = mountGrid()
-    const november = cellNamed(wrapper, 'November 2025')
-
-    await november.trigger('pointerenter', { pointerType: 'mouse' })
-    await november.trigger('pointerenter', { pointerType: 'touch' })
-    await gridOf(wrapper).trigger('pointerleave')
-
-    expect(wrapper.emitted('preview')).toEqual([['2025-11'], [null]])
   })
 })

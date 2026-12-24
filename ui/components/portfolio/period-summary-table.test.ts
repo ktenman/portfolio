@@ -8,6 +8,7 @@ import {
   createMissingWeekProfit,
   createMonthlyProfit,
   createWeeklyProfit,
+  createYearlyProfit,
 } from '../../tests/fixtures'
 import SkeletonLoader from '../shared/skeleton-loader.vue'
 import PeriodSummaryTable from './period-summary-table.vue'
@@ -177,6 +178,15 @@ describe('PeriodSummaryTable', () => {
       'Month Change',
       'Total Value',
     ]))
+
+  it('lists years under Year and Year Change', () => {
+    const wrapper = mountTable(createYearlyProfit())
+
+    expect([
+      cellsOf(wrapper, 'Year').map(cell => cell.find('.period-label').text()),
+      cellsOf(wrapper, 'Year Change').length,
+    ]).toEqual([['2026', '2025', '2024', '2023'], 4])
+  })
 
   it('lists weeks under Week and Week Change', () => {
     const wrapper = mountTable(createWeeklyProfit())

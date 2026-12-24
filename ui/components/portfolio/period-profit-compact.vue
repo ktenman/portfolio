@@ -6,7 +6,16 @@
         <span class="compact-counts">{{ model.up }} up · {{ model.down }} down</span>
       </div>
       <p class="compact-span">{{ model.span }}</p>
-      <div class="dot-grid" aria-hidden="true">
+      <yearly-profit-grid
+        v-if="model.unit.name === 'year'"
+        compact
+        class="mt-3"
+        :model="model"
+        :years="years"
+        selected=""
+        :previewed="null"
+      />
+      <div v-else class="dot-grid" aria-hidden="true">
         <span />
         <span v-for="(letter, index) in LETTERS" :key="index" class="dot-letter">{{ letter }}</span>
         <span />
@@ -104,6 +113,7 @@ import { weeksByMonth } from '../../services/weekly-profit'
 import { formatCurrencyChange, getGainLossClass, splitCents } from '../../utils/formatters'
 import { MONTHS } from '../../utils/iso-dates'
 import DailyProfitCell from './daily-profit-cell.vue'
+import YearlyProfitGrid from './yearly-profit-grid.vue'
 
 const props = defineProps<{
   model: PeriodProfit

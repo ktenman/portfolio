@@ -6,14 +6,14 @@ import {
   formatSignedPercent,
   getGainLossClass,
 } from '../utils/formatters'
-import { addDays, formatDayMonth, formatMonthSpan } from '../utils/iso-dates'
+import { addDays, formatDayMonth } from '../utils/iso-dates'
 import { countOf, stepFor, type ChangeStep } from './change-steps'
 import { closingTexts, extremeOf, rankText, roundToCents } from './daily-profit-calendar'
 import { coverageOf, noteOf } from './period-profit-notes'
 import { dayReturn, mergeSummariesByDate } from './summary-aggregator'
 
 export interface PeriodUnit {
-  name: 'month' | 'week'
+  name: 'month' | 'week' | 'year'
   steps: number[]
   keyOf: (date: string) => string
   firstDay: (key: string) => string
@@ -23,6 +23,7 @@ export interface PeriodUnit {
   index: (key: string) => number
   label: (key: string) => string
   title: (key: string) => string
+  span: (firstMonth: string, lastMonth: string) => string
   yearKeys: (year: string) => string[]
   rankGroup: (period: { key: string; isOpen: boolean }) => string | null
   openCoverage: (closing: string) => string
@@ -77,7 +78,7 @@ type PeriodFigures = Omit<ObservedPeriod, 'name' | 'closing' | 'detail'>
 
 type RankPools = Map<string | null, PeriodFigures[]>
 
-const YEAR: Pick<PeriodUnit, 'keyOf' | 'firstDay' | 'lastDay' | 'openCoverage'> = {
+export const YEAR: Pick<PeriodUnit, 'keyOf' | 'firstDay' | 'lastDay' | 'openCoverage'> = {
   keyOf: date => date.slice(0, 4),
   firstDay: year => `${year}-01-01`,
   lastDay: year => `${year}-12-31`,
@@ -235,11 +236,10 @@ export const buildPeriodProfit = (
   const pools = poolsOf(unit, figures)
   const periods = figures.map(period => observedPeriod(period, rankOf(unit, pools, period)))
   const closingMonth = (period: ObservedPeriod) => period.row.date.slice(0, 7)
-  const span = formatMonthSpan(closingMonth(periods[0]), closingMonth(periods[periods.length - 1]))
   return {
     unit,
     periods,
-    span,
+    span: unit.span(closingMonth(periods[0]), closingMonth(periods[periods.length - 1])),
     years: calendarYears(rows, today),
     ...statisticsOf(periods, unit.name),
   }

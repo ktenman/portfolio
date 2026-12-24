@@ -3,6 +3,7 @@ import {
   addDays,
   daysBetween,
   formatDayRange,
+  formatMonthSpan,
   isoWeekOf,
   mondayOfWeek,
   weekKey,
@@ -37,6 +38,7 @@ const WEEK: PeriodUnit = {
   label: key => `W${key.slice(6)} ${key.slice(0, 4)}`,
   title: key =>
     `Week ${weekNumber(key)}${SEPARATOR}${formatDayRange(mondayOfWeek(key), sundayOf(key))}`,
+  span: formatMonthSpan,
   yearKeys,
   rankGroup: ({ key, isOpen }) => (isOpen ? null : key.slice(0, 4)),
   openCoverage: () => 'so far',

@@ -5,6 +5,7 @@ import {
   formatDayMonth,
   formatFullMonth,
   formatMonth,
+  formatMonthSpan,
   lastDayOfMonth,
 } from '../utils/iso-dates'
 import { buildPeriodProfit, printed, type PeriodProfit, type PeriodUnit } from './period-profit'
@@ -22,6 +23,7 @@ const MONTH: PeriodUnit = {
   index: key => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7)),
   label: formatMonth,
   title: formatFullMonth,
+  span: formatMonthSpan,
   yearKeys: year => Array.from({ length: 12 }, (_, index) => addMonths(`${year}-01`, index)),
   rankGroup: () => '',
   openCoverage: closing => `to ${formatDayMonth(closing)}`,

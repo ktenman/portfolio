@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import type { PeriodInterval } from '../../composables/use-summary-interval'
 import { API_ENDPOINTS } from '../../constants/api'
 import { STORAGE_KEYS } from '../../constants/storage-keys'
 import type { PortfolioSummaryDto } from '../../models/generated/domain-models'
@@ -17,7 +18,7 @@ export const NARROWEST_WIDE = { width: 769, height: 1024 }
 const TOUCH_PX = 44
 const COMPACT_MAX_WIDTH = 768
 const PHONE_MAX_WIDTH = 575
-export const LAYOUT_TIMEOUT_MS = 5000
+const LAYOUT_TIMEOUT_MS = 5000
 const SERIES_ROWS = 184
 const HISTORICAL_ROWS = 30
 const START_VALUE = 100000
@@ -109,7 +110,7 @@ export const stubHistory =
 
 export async function openInterval(
   page: Page,
-  interval: 'weekly' | 'monthly',
+  interval: PeriodInterval,
   today: string,
   stub?: RouteStub
 ): Promise<void> {
@@ -127,7 +128,7 @@ export async function openInterval(
   await page.mouse.move(0, 0)
 }
 
-export const layoutProblems = (page: Page, card: string, cell: string) => {
+const layoutProblems = (page: Page, card: string, cell: string) => {
   const { width } = page.viewportSize()!
   return page.evaluate(
     ({ card, cell, touch, isCompact, isPhone }) => {
@@ -142,7 +143,7 @@ export const layoutProblems = (page: Page, card: string, cell: string) => {
           item =>
             item.scrollWidth > item.clientWidth || item.getBoundingClientRect().right > box.right
         )
-        .map(item => `${item.getAttribute('aria-label')} clips`)
+        .map(item => `${item.getAttribute('aria-label') ?? item.textContent?.trim()} clips`)
       const targets = Array.from(
         document.querySelectorAll(`[aria-label="Interval"] button, ${card} .period-buttons button`)
       ).filter(target => target.getClientRects().length > 0)
@@ -200,4 +201,15 @@ export const layoutProblems = (page: Page, card: string, cell: string) => {
       isPhone: width <= PHONE_MAX_WIDTH,
     }
   )
+}
+
+export const expectFit = (page: Page, card: string, cell: string) => {
+  const { width, height } = page.viewportSize()!
+  return expect
+    .configure({ soft: true })
+    .poll(() => layoutProblems(page, card, cell), {
+      message: `${width}×${height}`,
+      timeout: LAYOUT_TIMEOUT_MS,
+    })
+    .toEqual([])
 }
