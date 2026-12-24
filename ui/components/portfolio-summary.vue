@@ -150,6 +150,7 @@ import {
 } from '../composables/use-portfolio-chart'
 import { useConfirm } from '../composables/use-confirm'
 import { usePlatformFilter } from '../composables/use-platform-filter'
+import { SettingName } from '../models/generated/domain-models'
 import { useChartRange } from '../composables/use-time-range'
 import { useChartPeriod } from '../composables/use-chart-period'
 import { useAuthState } from '../composables/use-auth-state'
@@ -208,7 +209,7 @@ const { data: platformsData } = useQuery({
 const availablePlatforms = computed(() => platformsData.value ?? [])
 
 const { selectedPlatforms, togglePlatform, toggleAllPlatforms } = usePlatformFilter(
-  STORAGE_KEYS.SELECTED_SUMMARY_PLATFORMS,
+  SettingName.SUMMARY_PLATFORMS,
   availablePlatforms
 )
 

@@ -8,11 +8,12 @@ import { STORAGE_KEYS } from '../constants'
 import { Theme, type UserPreferenceDto } from '../models/generated/domain-models'
 import { deferred } from '../tests/test-utils'
 
-const saved = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn() }))
+const saved = vi.hoisted(() => ({ save: vi.fn() }))
+
+const preference = (theme: Theme): UserPreferenceDto => ({ owner: 'õie', theme, settings: {} })
 
 vi.mock('../services/api', () => ({
   preferencesService: {
-    get: async () => saved.get(),
     save: async (theme: Theme) => saved.save(theme),
   },
 }))
@@ -126,41 +127,37 @@ describe('useTheme', () => {
   })
 
   it('should apply a saved dark theme over a local auto', async () => {
-    saved.get.mockResolvedValue({ theme: Theme.DARK })
     const { theme, recall } = await loadTheme(false)
 
-    await recall()
+    await recall(Promise.resolve(preference(Theme.DARK)))
 
     expect([theme.value, localStorage.getItem(STORAGE_KEYS.THEME)]).toEqual(['dark', 'dark'])
   })
 
   it('should not save a theme it recalls', async () => {
-    saved.get.mockResolvedValue({ theme: Theme.LIGHT })
     const { recall } = await loadTheme(true)
 
-    await recall()
+    await recall(Promise.resolve(preference(Theme.LIGHT)))
 
     expect(saved.save).not.toHaveBeenCalled()
   })
 
   it('should keep the local theme when the saved one cannot be read', async () => {
     localStorage.setItem(STORAGE_KEYS.THEME, 'light')
-    saved.get.mockRejectedValue(new Error('Serveri viga'))
     const { theme, recall } = await loadTheme(true)
 
-    await recall()
+    await recall(Promise.resolve(null))
 
     expect(theme.value).toBe('light')
   })
 
   it('should keep a theme chosen before the saved one arrives', async () => {
     const answer = deferred<UserPreferenceDto>()
-    saved.get.mockReturnValue(answer.promise)
     const { theme, choose, recall } = await loadTheme(false)
 
-    const recalled = recall()
+    const recalled = recall(answer.promise)
     choose('light')
-    answer.resolve({ theme: Theme.DARK })
+    answer.resolve(preference(Theme.DARK))
     await recalled
 
     expect(theme.value).toBe('light')

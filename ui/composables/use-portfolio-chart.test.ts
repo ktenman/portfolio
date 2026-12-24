@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
 import { nextTick, ref } from 'vue'
 import {
   useBenchmarkSelection,
@@ -6,10 +7,13 @@ import {
   usePortfolioChart,
   type ChartBenchmark,
 } from './use-portfolio-chart'
-import type { PortfolioSummaryDto } from '../models/generated/domain-models'
+import { SettingName, type PortfolioSummaryDto } from '../models/generated/domain-models'
+import { preferencesService } from '../services/api'
 import { createPortfolioSummaryDto } from '../tests/fixtures'
 import { STORAGE_KEYS } from '../constants'
 import { CHART_COLORS } from '../constants/chart-colors'
+
+vi.mock('../services/api', () => ({ preferencesService: { saveSetting: vi.fn() } }))
 
 const mockSummaries = [
   createPortfolioSummaryDto({
@@ -428,5 +432,16 @@ describe('useBenchmarkSelection', () => {
     await nextTick()
 
     expect(localStorage.getItem(STORAGE_KEYS.SUMMARY_CHART_MODE)).toBe('sp500,vwce')
+  })
+
+  it('should save the chosen benchmarks', async () => {
+    useBenchmarkSelection().value = ['vwce']
+
+    await flushPromises()
+
+    expect(preferencesService.saveSetting).toHaveBeenCalledWith(
+      SettingName.SUMMARY_BENCHMARKS,
+      'vwce'
+    )
   })
 })

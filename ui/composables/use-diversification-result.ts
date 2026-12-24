@@ -79,26 +79,32 @@ export function useDiversificationResult(
 
   const validAllocations = () => allocations.value.filter(a => a.instrumentId > 0 && a.value > 0)
 
+  let latestCalculation = 0
+
   const calculateDiversification = async () => {
+    const turn = ++latestCalculation
     const valid = validAllocations()
+    isCalculating.value = valid.length > 0
     if (valid.length < 1) {
       result.value = null
       resultAllocations.value = []
       return
     }
     loadBenchmark()
-    isCalculating.value = true
     error.value = ''
     const snapshot = valid.map(a => ({ instrumentId: a.instrumentId, percentage: a.value }))
     try {
-      result.value = await diversificationService.calculate(snapshot)
+      const response = await diversificationService.calculate(snapshot)
+      if (turn !== latestCalculation) return
+      result.value = response
       resultAllocations.value = snapshot
     } catch (e) {
+      if (turn !== latestCalculation) return
       error.value = getErrorMessage(e)
       result.value = null
       resultAllocations.value = []
     } finally {
-      isCalculating.value = false
+      if (turn === latestCalculation) isCalculating.value = false
     }
   }
 
@@ -124,6 +130,7 @@ export function useDiversificationResult(
     resultAllocations,
     error,
     isCalculating,
+    calculateDiversification,
     debouncedCalculate,
     breakdowns,
     benchmarkBreakdowns,

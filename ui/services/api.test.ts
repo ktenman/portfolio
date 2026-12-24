@@ -14,6 +14,7 @@ import {
 import {
   BenchmarkIndex,
   Platform,
+  SettingName,
   Station,
   Theme,
   TimeRange,
@@ -269,6 +270,13 @@ describe('api services', () => {
       '/preferences',
       { theme: Theme.DARK },
     ],
+    [
+      'preferences.saveSetting',
+      () => preferencesService.saveSetting(SettingName.SUMMARY_PLATFORMS, ['LHV']),
+      'put',
+      '/preferences/settings/SUMMARY_PLATFORMS',
+      ['LHV'],
+    ],
   ])('%s calls the right endpoint', async (_name, call, method, url, payload) => {
     await call()
 
@@ -284,10 +292,10 @@ describe('api services', () => {
     })
   })
 
-  it('resolves getConfig to null when the request fails', async () => {
-    vi.mocked(httpClient.get).mockRejectedValueOnce(new Error('404'))
+  it('rejects getConfig when the request fails', async () => {
+    vi.mocked(httpClient.get).mockRejectedValueOnce(new Error('Päring aegus'))
 
-    await expect(diversificationService.getConfig()).resolves.toBeNull()
+    await expect(diversificationService.getConfig()).rejects.toThrow('Päring aegus')
   })
 
   it('builds a proxied logo url from a uuid', () => {

@@ -6,7 +6,11 @@ import { freeze, openRoute, settleAndFreeze, waitForBoxHeightToSettle } from './
 import { apiRoute, type RouteStub } from './stub'
 import { stubShell } from './shell-fixture'
 import { stubCalculator } from './calculator-fixture'
-import { stubDiversification, stubDiversificationWithLongFundName } from './diversification-fixture'
+import {
+  stubDiversification,
+  stubDiversificationWithElevenFunds,
+  stubDiversificationWithLongFundName,
+} from './diversification-fixture'
 import { stubEnums } from './enums-fixture'
 import {
   stubEtfBreakdown,
@@ -34,6 +38,8 @@ const TOAST_MODULE_PATH = '/composables/use-toast.ts'
 const LOADING_HOLD_MS = 20000
 const SUBPIXEL_PX = 0.5
 const SMALL_PHONE = { width: 320, height: 568 }
+const LAPTOP = { width: 1280, height: 720 }
+const PRESS_MS = 100
 const WHEEL_DELTA_PX = 300
 const WHEEL_SETTLE_MS = 300
 
@@ -156,7 +162,10 @@ const MODALS: {
     name: 'config-export',
     route: '/diversification',
     title: 'Export Configuration',
-    open: page => page.click('button[aria-label="Export"]'),
+    open: async page => {
+      await page.click('button[aria-label="Export"]')
+      await page.locator('.monaco-editor .view-line').first().waitFor()
+    },
     stub: stubDiversification,
   },
   {
@@ -957,6 +966,19 @@ test.describe('desktop states', () => {
     const cell = page.locator('.ticker-cell').filter({ visible: true }).first()
     await cell.locator('.logo-container').hover()
     await expect(cell).toHaveScreenshot('etf-breakdown-logo-hover.png')
+  })
+
+  test('a press below the funds lands although a typed number moves its row', async ({ page }) => {
+    await page.setViewportSize(LAPTOP)
+    await stubDiversificationWithElevenFunds(page)
+    await openRoute(page, '/diversification')
+    const rows = page.locator('.allocation-table tbody tr')
+    await page.locator('.allocation-table th:has-text("Target %")').click()
+    await rows.last().locator('input').fill('0.5')
+
+    await page.getByRole('button', { name: 'Add ETF', exact: true }).click({ delay: PRESS_MS })
+
+    await expect(rows).toHaveCount(12)
   })
 
   test('selecting both benchmarks overlays three lines', async ({ page }) => {

@@ -1,4 +1,6 @@
+import { nextTick } from 'vue'
 import { describe, it, expect } from 'vitest'
+import { flushPromises, type DOMWrapper } from '@vue/test-utils'
 import { Currency } from '../../models/generated/domain-models'
 import { allocationPair, createEtf, createWrapper, fullyInvested } from './allocation-table-fixture'
 
@@ -50,6 +52,89 @@ describe('AllocationTable', () => {
       await etfHeader.trigger('click')
       const indicator = wrapper.find('.sort-indicator.active')
       expect(indicator.classes()).toContain('desc')
+    })
+
+    it.each([
+      {
+        action: 'typing in',
+        act: (row: DOMWrapper<Element>) => row.find('input').setValue('35'),
+        emitted: { 'update:allocation': [[1, { instrumentId: 0, value: 35 }]] },
+      },
+      {
+        action: 'picking a fund in',
+        act: (row: DOMWrapper<Element>) => row.find('select').setValue('2'),
+        emitted: { 'update:allocation': [[1, { instrumentId: 2, value: 40 }]] },
+      },
+      {
+        action: 'removing',
+        act: (row: DOMWrapper<Element>) => row.find('.remove-btn').trigger('click'),
+        emitted: { remove: [[1]] },
+      },
+    ])('changes the right row when $action a row of a sorted table', async ({ act, emitted }) => {
+      const allocations = [
+        { instrumentId: 1, value: 60 },
+        { instrumentId: 0, value: 40 },
+      ]
+      const wrapper = createWrapper({ allocations })
+      await wrapper.find('th.sortable').trigger('click')
+
+      await act(wrapper.findAll('tbody tr')[0])
+
+      expect(wrapper.emitted()).toMatchObject(emitted)
+    })
+
+    describe('while a percentage is typed', () => {
+      const typeInLastRow = async () => {
+        const wrapper = createWrapper({ allocations: allocationPair }, document.body)
+        await wrapper.findAll('th.sortable')[5].trigger('click')
+        const input = wrapper.findAll<HTMLInputElement>('tbody input')[1].element
+        input.focus()
+        await wrapper.setProps({ allocations: [{ instrumentId: 1, value: 6 }, allocationPair[1]] })
+        return { wrapper, input }
+      }
+
+      const percentages = (wrapper: ReturnType<typeof createWrapper>) =>
+        wrapper.findAll<HTMLInputElement>('tbody input').map(input => input.element.value)
+
+      it('keeps the row in its place', async () => {
+        const { wrapper } = await typeInLastRow()
+        expect(percentages(wrapper)).toEqual(['40', '6'])
+        wrapper.unmount()
+      })
+
+      it('sorts the rows once the field is left', async () => {
+        const { wrapper, input } = await typeInLastRow()
+        input.blur()
+        await nextTick()
+        expect(percentages(wrapper)).toEqual(['6', '40'])
+        wrapper.unmount()
+      })
+
+      it('sorts the rows once another fund is picked', async () => {
+        const { wrapper } = await typeInLastRow()
+        await wrapper.setProps({ allocations: [{ instrumentId: 0, value: 6 }, allocationPair[1]] })
+        await flushPromises()
+        expect(percentages(wrapper)).toEqual(['6', '40'])
+        wrapper.unmount()
+      })
+
+      it('leaves the field for a remove button and keeps the rows in place', async () => {
+        const { wrapper } = await typeInLastRow()
+        const button = wrapper.find<HTMLButtonElement>('tbody .remove-btn')
+        await button.trigger('mousedown')
+        expect([document.activeElement === button.element, percentages(wrapper)]).toEqual([
+          true,
+          ['40', '6'],
+        ])
+        wrapper.unmount()
+      })
+
+      it('shows a row that is added meanwhile', async () => {
+        const { wrapper } = await typeInLastRow()
+        await wrapper.setProps({ allocations: [...allocationPair, { instrumentId: 0, value: 0 }] })
+        expect(percentages(wrapper)).toEqual(['0', '40', '60'])
+        wrapper.unmount()
+      })
     })
   })
 
@@ -139,6 +224,14 @@ describe('AllocationTable', () => {
 
       expect(document.activeElement).not.toBe(target.element)
       wrapper.unmount()
+    })
+
+    it('ignores a percentage below zero', async () => {
+      const wrapper = createWrapper({ allocations: allocationPair })
+
+      await wrapper.find('tbody input').setValue('-3')
+
+      expect(wrapper.emitted('update:allocation')).toBeUndefined()
     })
   })
 })

@@ -1,7 +1,7 @@
 import { computed, watch, type ComputedRef, type Ref } from 'vue'
 import { useColorMode } from '@vueuse/core'
 import { STORAGE_KEYS } from '../constants'
-import type { Theme } from '../models/generated/domain-models'
+import type { Theme, UserPreferenceDto } from '../models/generated/domain-models'
 import { preferencesService } from '../services/api'
 
 export type ThemeChoice = 'auto' | 'light' | 'dark'
@@ -40,8 +40,8 @@ const choose = (next: ThemeChoice) => {
     .catch(() => undefined)
 }
 
-const recall = async () => {
-  const saved = await preferencesService.get().catch(() => null)
+const recall = async (answer: Promise<UserPreferenceDto | null>) => {
+  const saved = await answer
   if (!saved || chosen) return
   mode.store.value = saved.theme.toLowerCase() as ThemeChoice
 }
@@ -50,7 +50,7 @@ export function useTheme(): {
   theme: Ref<ThemeChoice>
   dark: ComputedRef<boolean>
   choose: (next: ThemeChoice) => void
-  recall: () => Promise<void>
+  recall: (answer: Promise<UserPreferenceDto | null>) => Promise<void>
 } {
   return { theme: mode.store, dark, choose, recall }
 }

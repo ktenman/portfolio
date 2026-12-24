@@ -301,7 +301,7 @@ const HOLDINGS = [
 ]
 
 const stubDiversificationWith =
-  (etfs: EtfDetailDto[]): RouteStub =>
+  (etfs: EtfDetailDto[], config = CONFIG): RouteStub =>
   async page => {
     await stubInstruments(page)
     await page.route(apiRoute(`${API_ENDPOINTS.DIVERSIFICATION}/available-etfs`), route =>
@@ -328,11 +328,19 @@ const stubDiversificationWith =
       })
     })
     await page.route(apiRoute(`${API_ENDPOINTS.DIVERSIFICATION}/config`), route =>
-      route.fulfill({ json: CONFIG })
+      route.fulfill({ json: config })
     )
   }
 
 export const stubDiversification = stubDiversificationWith(AVAILABLE_ETFS)
+
+export const stubDiversificationWithElevenFunds = stubDiversificationWith(AVAILABLE_ETFS, {
+  ...CONFIG,
+  allocations: AVAILABLE_ETFS.slice(0, 11).map(({ instrumentId }, index) => ({
+    instrumentId,
+    value: index + 1,
+  })),
+})
 
 export const stubDiversificationWithLongFundName = stubDiversificationWith(
   AVAILABLE_ETFS.map(etf => (etf.instrumentId === 101 ? { ...etf, name: LONG_FUND_NAME } : etf))

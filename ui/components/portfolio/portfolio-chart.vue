@@ -26,11 +26,12 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useLocalStorage, useMediaQuery } from '@vueuse/core'
+import { useMediaQuery } from '@vueuse/core'
 import { Chart, type ChartOptions, type LegendItem } from 'chart.js'
 import { formatDate, formatDateTime, formatCurrencyWithSymbol } from '../../utils/formatters'
-import { STORAGE_KEYS } from '../../constants'
 import { CHART_COLORS, schemeColor, withAlpha } from '../../constants/chart-colors'
+import { SettingName } from '../../models/generated/domain-models'
+import { useSetting } from '../../composables/use-setting'
 import { useTheme } from '../../composables/use-theme'
 import type { ChartDataPoint, PerformanceChartData } from '../../composables/use-portfolio-chart'
 import { usePeriodGesture } from '../../composables/use-period-gesture'
@@ -66,7 +67,7 @@ const valueExtremes = computed(() =>
   props.data && !('benchmarks' in props.data) ? props.data.extremes : null
 )
 
-const hiddenSeries = useLocalStorage<string[]>(STORAGE_KEYS.SUMMARY_CHART_HIDDEN, [])
+const hiddenSeries = useSetting<string[]>(SettingName.SUMMARY_HIDDEN_SERIES)
 
 const isHidden = (id: string) => hiddenSeries.value.includes(id)
 

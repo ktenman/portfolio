@@ -31,9 +31,6 @@ vi.mock('@vueuse/core', async () => {
   const vue = (await vi.importActual('vue')) as any
   return {
     ...actual,
-    useLocalStorage: vi.fn((_key: string, defaultValue: any) => {
-      return vue.ref(defaultValue)
-    }),
     watchDebounced: (source: any, cb: any, options: any) => {
       return vue.watch(source, cb, { deep: options?.deep })
     },
@@ -45,6 +42,7 @@ describe('useCalculator', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     mockData.value = null
     mockRefetch = vi.fn().mockResolvedValue({
       data: {
@@ -357,6 +355,18 @@ describe('useCalculator', () => {
     await nextTick()
 
     expect(calculator.form.value.annualReturnRate).toBe(25)
+  })
+
+  it('should leave the projection of a chosen rate alone when the median changes', async () => {
+    await setupCalculator()
+    calculator.form.value.annualReturnRate = 9
+    await nextTick()
+    const before = calculator.portfolioData.value
+
+    mockData.value = { cashFlows: [], median: 11.5, average: 10 }
+    await nextTick()
+
+    expect(calculator.portfolioData.value).toBe(before)
   })
 
   it('should reset user-modified flag when resetCalculator is called', async () => {

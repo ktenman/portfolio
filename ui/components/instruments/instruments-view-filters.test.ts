@@ -2,7 +2,8 @@ import { describe, it, expect, vi } from 'vitest'
 import { ref } from 'vue'
 import { flushPromises, VueWrapper } from '@vue/test-utils'
 import type { Platform } from '../../models/generated/domain-models'
-import { ProviderName } from '../../models/generated/domain-models'
+import { ProviderName, SettingName } from '../../models/generated/domain-models'
+import { preferencesService } from '../../services/api'
 import { createInstrumentDto } from '../../tests/fixtures'
 import {
   mockInstruments,
@@ -63,6 +64,17 @@ describe('InstrumentsView', () => {
       await flushPromises()
 
       expect(toggleButton.text()).toBe('Select All')
+    })
+
+    it('should save the platforms left after one is unticked', async () => {
+      const { wrapper } = await mountAndSettle()
+
+      await wrapper.find('.platform-buttons .platform-btn').trigger('click')
+      await flushPromises()
+
+      expect(vi.mocked(preferencesService.saveSetting).mock.calls).toEqual([
+        [SettingName.INSTRUMENT_PLATFORMS, ['TRADING212', 'TREZOR']],
+      ])
     })
 
     it('should filter out platforms without valid instruments', async () => {
@@ -137,6 +149,19 @@ describe('InstrumentsView', () => {
 
       const toggleInput = wrapper.find('.toggle-switch input')
       expect((toggleInput.element as HTMLInputElement).checked).toBe(true)
+    })
+
+    it('should save the active only choice', async () => {
+      const { wrapper } = await mountAndSettle()
+
+      await wrapper.find('.toggle-switch input').setValue(false)
+      await wrapper.find('.toggle-switch input').setValue(true)
+      await flushPromises()
+
+      expect(preferencesService.saveSetting).toHaveBeenLastCalledWith(
+        SettingName.INSTRUMENT_ACTIVE_ONLY,
+        true
+      )
     })
 
     it('should filter instruments based on toggle state', async () => {

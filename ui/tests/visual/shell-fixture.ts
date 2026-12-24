@@ -10,7 +10,10 @@ const BUILD_INFO = {
 export const stubShell: RouteStub = async page => {
   await page.route(apiRoute(API_ENDPOINTS.BUILD_INFO), route => route.fulfill({ json: BUILD_INFO }))
   await page.route(apiRoute(API_ENDPOINTS.PREFERENCES), route =>
-    route.fulfill({ json: { theme: Theme.AUTO } })
+    route.fulfill({ json: { owner: 'visual', theme: Theme.AUTO, settings: {} } })
+  )
+  await page.route(apiRoute(`${API_ENDPOINTS.PREFERENCES}/settings/\\w+`), route =>
+    route.fulfill({ status: 204 })
   )
   await page.route(apiRoute(`${API_ENDPOINTS.POFF}/enabled`), route =>
     route.fulfill({ json: true })

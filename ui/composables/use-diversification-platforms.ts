@@ -1,6 +1,7 @@
-import { ref, watch, type Ref } from 'vue'
+import { ref, type Ref } from 'vue'
 import { instrumentsService } from '../services/api'
 import type { AllocationInput } from '../components/diversification/types'
+import type { InstrumentDto } from '../models/generated/domain-models'
 
 interface UseDiversificationPlatformsArgs {
   allocations: Ref<AllocationInput[]>
@@ -10,30 +11,27 @@ interface UseDiversificationPlatformsArgs {
 
 export function useDiversificationPlatforms(args: UseDiversificationPlatformsArgs) {
   const selectedPlatforms = ref<string[]>([])
+  let valueById = new Map<number | null, number>()
+  let valuedPlatforms: string[] = []
 
-  const resetCurrentValues = (value: number | undefined) => {
-    args.allocations.value = args.allocations.value.map(a => ({ ...a, currentValue: value }))
-  }
+  const withCurrentValue = (allocation: AllocationInput): AllocationInput => ({
+    ...allocation,
+    currentValue:
+      valuedPlatforms.length > 0 ? (valueById.get(allocation.instrumentId) ?? 0) : undefined,
+  })
 
-  const loadCurrentValues = async (platforms: string[]) => {
-    try {
-      const response = await instrumentsService.getAll(platforms)
-      const valueMap = new Map(response.instruments.map(i => [i.id, i.currentValue ?? 0]))
-      args.allocations.value = args.allocations.value.map(a => ({
-        ...a,
-        currentValue: valueMap.get(a.instrumentId) ?? 0,
-      }))
-    } catch {
-      resetCurrentValues(0)
-    }
+  const rememberValues = (instruments: InstrumentDto[]) => {
+    valueById = new Map(instruments.map(i => [i.id, i.currentValue ?? 0]))
+    valuedPlatforms = selectedPlatforms.value
   }
 
   const syncCurrentValues = async () => {
-    if (selectedPlatforms.value.length === 0) {
-      resetCurrentValues(undefined)
-      return
-    }
-    await loadCurrentValues(selectedPlatforms.value)
+    const platforms = selectedPlatforms.value
+    const response =
+      platforms.length > 0 ? await instrumentsService.getAll(platforms).catch(() => null) : null
+    if (platforms !== selectedPlatforms.value) return
+    if (response || platforms !== valuedPlatforms) rememberValues(response?.instruments ?? [])
+    args.allocations.value = args.allocations.value.map(withCurrentValue)
   }
 
   const setPlatforms = async (platforms: string[]) => {
@@ -41,41 +39,30 @@ export function useDiversificationPlatforms(args: UseDiversificationPlatformsArg
     await syncCurrentValues()
   }
 
-  const togglePlatform = async (platform: string) => {
-    if (selectedPlatforms.value.includes(platform)) {
-      selectedPlatforms.value = selectedPlatforms.value.filter(p => p !== platform)
-    } else {
-      selectedPlatforms.value = [...selectedPlatforms.value, platform]
-    }
+  const choosePlatforms = (platforms: string[]) => {
     args.onChanged()
-    await syncCurrentValues()
+    return setPlatforms(platforms)
   }
 
-  const toggleAllPlatforms = async () => {
-    const allSelected = selectedPlatforms.value.length === args.availablePlatforms.value.length
-    selectedPlatforms.value = allSelected ? [] : [...args.availablePlatforms.value]
-    args.onChanged()
-    await syncCurrentValues()
+  const togglePlatform = (platform: string) => {
+    const chosen = selectedPlatforms.value
+    return choosePlatforms(
+      chosen.includes(platform) ? chosen.filter(p => p !== platform) : [...chosen, platform]
+    )
   }
 
-  const applyFirstTimeDefault = async () => {
-    if (args.availablePlatforms.value.length > 0) {
-      await setPlatforms(args.availablePlatforms.value)
-      return
-    }
-    const stop = watch(args.availablePlatforms, async newPlatforms => {
-      if (newPlatforms.length === 0) return
-      await setPlatforms(newPlatforms)
-      stop()
-    })
+  const toggleAllPlatforms = () => {
+    const all = args.availablePlatforms.value
+    return choosePlatforms(selectedPlatforms.value.length === all.length ? [] : all)
   }
 
   return {
     selectedPlatforms,
     togglePlatform,
     toggleAllPlatforms,
+    withCurrentValue,
+    rememberValues,
     syncCurrentValues,
     setPlatforms,
-    applyFirstTimeDefault,
   }
 }

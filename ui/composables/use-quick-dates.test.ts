@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { nextTick } from 'vue'
 import {
   formatDateToString,
   calculateDateRange,
@@ -7,13 +8,13 @@ import {
   QUICK_DATE_OPTIONS,
 } from './use-quick-dates'
 
-const quickDates = (onDateSet?: () => void) =>
-  useQuickDates({
-    fromDateKey: 'test_from',
-    untilDateKey: 'test_until',
-    selectedQuickDateKey: 'test_selected',
-    onDateSet,
-  })
+vi.mock('../services/api', () => ({
+  preferencesService: { saveSetting: vi.fn() },
+}))
+
+const FROM_KEY = 'portfolio_transactions_from_date'
+const UNTIL_KEY = 'portfolio_transactions_until_date'
+const LABEL_KEY = 'portfolio_selected_quick_date'
 
 describe('use-quick-dates', () => {
   describe('formatDateToString', () => {
@@ -109,7 +110,7 @@ describe('use-quick-dates', () => {
     })
 
     it('should initialize with empty values', () => {
-      const { fromDate, untilDate, selectedQuickDate } = quickDates()
+      const { fromDate, untilDate, selectedQuickDate } = useQuickDates()
 
       expect([fromDate.value, untilDate.value, selectedQuickDate.value]).toEqual(['', '', ''])
     })
@@ -120,7 +121,7 @@ describe('use-quick-dates', () => {
       ['thisYear', '2024-01-01', '2024-12-31', 'This Year'],
       ['lastYear', '2023-01-01', '2023-12-31', 'Last Year'],
     ] as const)('sets %s to the range %s through %s labelled %s', (preset, from, until, label) => {
-      const { fromDate, untilDate, selectedQuickDate, setQuickDate } = quickDates()
+      const { fromDate, untilDate, selectedQuickDate, setQuickDate } = useQuickDates()
 
       setQuickDate(preset)
 
@@ -132,7 +133,7 @@ describe('use-quick-dates', () => {
     })
 
     it('should drop both dates but keep the label when max is selected', () => {
-      const { fromDate, untilDate, selectedQuickDate, setQuickDate } = quickDates()
+      const { fromDate, untilDate, selectedQuickDate, setQuickDate } = useQuickDates()
 
       setQuickDate('lastYear')
       setQuickDate('max')
@@ -140,17 +141,69 @@ describe('use-quick-dates', () => {
       expect([fromDate.value, untilDate.value, selectedQuickDate.value]).toEqual(['', '', 'MAX'])
     })
 
-    it('should call onDateSet callback when dates are set', () => {
-      const onDateSet = vi.fn()
-      const { setQuickDate } = quickDates(onDateSet)
+    it('should move Last 30 Days along with today', () => {
+      localStorage.setItem(LABEL_KEY, 'Last 30 Days')
+      localStorage.setItem(FROM_KEY, '2024-05-08')
+      localStorage.setItem(UNTIL_KEY, '2024-06-06')
+
+      const { fromDate, untilDate } = useQuickDates()
+
+      expect([fromDate.value, untilDate.value]).toEqual(['2024-05-17', '2024-06-15'])
+    })
+
+    it('should keep the other date when one is edited by hand', () => {
+      const { fromDate, untilDate, selectedQuickDate, setQuickDate } = useQuickDates()
+
+      setQuickDate('last30Days')
+      fromDate.value = '2024-06-01'
+
+      expect([fromDate.value, untilDate.value, selectedQuickDate.value]).toEqual([
+        '2024-06-01',
+        '2024-06-15',
+        '',
+      ])
+    })
+
+    it('should keep From when Until is edited by hand', () => {
+      const { fromDate, untilDate, selectedQuickDate, setQuickDate } = useQuickDates()
+
+      setQuickDate('last30Days')
+      untilDate.value = '2024-06-10'
+
+      expect([fromDate.value, untilDate.value, selectedQuickDate.value]).toEqual([
+        '2024-05-17',
+        '2024-06-10',
+        '',
+      ])
+    })
+
+    it('should save a quick date by name only', async () => {
+      localStorage.setItem(FROM_KEY, '2024-03-01')
+      localStorage.setItem(UNTIL_KEY, '2024-03-31')
+      const { setQuickDate } = useQuickDates()
 
       setQuickDate('last7Days')
+      await nextTick()
 
-      expect(onDateSet).toHaveBeenCalledOnce()
+      expect([LABEL_KEY, FROM_KEY, UNTIL_KEY].map(key => localStorage.getItem(key))).toEqual([
+        'Last 7 Days',
+        '',
+        '',
+      ])
+    })
+
+    it('should clear typed dates when clearDates is called', () => {
+      localStorage.setItem(FROM_KEY, '2024-03-01')
+      localStorage.setItem(UNTIL_KEY, '2024-03-31')
+      const { fromDate, untilDate, clearDates } = useQuickDates()
+
+      clearDates()
+
+      expect([fromDate.value, untilDate.value]).toEqual(['', ''])
     })
 
     it('should clear all dates when clearDates is called', () => {
-      const { fromDate, untilDate, selectedQuickDate, setQuickDate, clearDates } = quickDates()
+      const { fromDate, untilDate, selectedQuickDate, setQuickDate, clearDates } = useQuickDates()
 
       setQuickDate('thisMonth')
       clearDates()

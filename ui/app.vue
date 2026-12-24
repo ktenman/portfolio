@@ -38,10 +38,8 @@ import NavBar from './components/nav-bar.vue'
 import ToastContainer from './components/shared/toast-container.vue'
 import { provideConfirm } from './composables/use-confirm'
 import { useAuthState } from './composables/use-auth-state'
-import { useEnumValues } from './composables/use-enum-values'
 import { useLiveUpdates } from './composables/use-live-updates'
 import { useRadioPlayer } from './composables/use-radio-player'
-import { useTheme } from './composables/use-theme'
 
 const ConfirmDialog = defineAsyncComponent(() => import('./components/shared/confirm-dialog.vue'))
 const RadioMiniPlayer = defineAsyncComponent(
@@ -51,19 +49,14 @@ const RadioMiniPlayer = defineAsyncComponent(
 const currentYear = new Date().getFullYear()
 const confirmState = provideConfirm()
 const { isAuthChecking, checkAuth } = useAuthState()
-const { loadAll } = useEnumValues()
 const audio = useTemplateRef<HTMLAudioElement>('audio')
 const player = useRadioPlayer()
-const theme = useTheme()
 useLiveUpdates()
 
 onMounted(() => {
   checkAuth().then(signed => {
-    if (!signed) return
-    player.recall()
-    theme.recall()
+    if (signed) player.recall()
   })
-  loadAll()
   if (audio.value) player.attach(audio.value)
 })
 </script>

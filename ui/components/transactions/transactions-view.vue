@@ -113,16 +113,14 @@ import { STORAGE_KEYS } from '../../constants'
 import { useQuickDates, QUICK_DATE_OPTIONS } from '../../composables/use-quick-dates'
 import { useAuthState } from '../../composables/use-auth-state'
 import { usePlatformFilter } from '../../composables/use-platform-filter'
+import { SettingName } from '../../models/generated/domain-models'
+
 const { isAuthenticated } = useAuthState()
 
-const { fromDate, untilDate, selectedQuickDate, setQuickDate, clearDates } = useQuickDates({
-  fromDateKey: STORAGE_KEYS.TRANSACTIONS_FROM_DATE,
-  untilDateKey: STORAGE_KEYS.TRANSACTIONS_UNTIL_DATE,
-  selectedQuickDateKey: STORAGE_KEYS.SELECTED_QUICK_DATE,
-})
+const { fromDate, untilDate, selectedQuickDate, setQuickDate, clearDates } = useQuickDates()
 
 const { data: allTransactionsResponse } = useQuery({
-  queryKey: ['transactions'],
+  queryKey: ['transactions', undefined, '', ''],
   queryFn: () => transactionsService.getAll(),
   enabled: isAuthenticated,
 })
@@ -140,18 +138,16 @@ const availablePlatforms = computed(() => {
   return Array.from(platformSet).sort()
 })
 
-const { selectedPlatforms, togglePlatform, toggleAllPlatforms } = usePlatformFilter(
-  STORAGE_KEYS.SELECTED_TRANSACTION_PLATFORMS,
-  availablePlatforms
-)
+const { selectedPlatforms, activePlatforms, togglePlatform, toggleAllPlatforms } =
+  usePlatformFilter(SettingName.TRANSACTION_PLATFORMS, availablePlatforms)
 
 const filtersOpen = useLocalStorage<boolean>(STORAGE_KEYS.TRANSACTIONS_FILTERS_OPEN, true)
 
 const { data: transactionsResponse, isLoading } = useQuery({
-  queryKey: ['transactions', selectedPlatforms, fromDate, untilDate],
+  queryKey: ['transactions', activePlatforms, fromDate, untilDate],
   queryFn: () =>
     transactionsService.getAll(
-      selectedPlatforms.value.length > 0 ? selectedPlatforms.value : undefined,
+      activePlatforms.value,
       fromDate.value || undefined,
       untilDate.value || undefined
     ),

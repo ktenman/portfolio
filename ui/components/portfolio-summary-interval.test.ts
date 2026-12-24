@@ -349,7 +349,7 @@ describe('PortfolioSummary interval', () => {
       pressed(wrapper),
       localStorage.getItem(STORAGE_KEYS.SUMMARY_INTERVAL),
       toasts.value.map(toast => toast.message),
-    ]).toEqual([2, ['Daily'], 'daily', [LOAD_FAILED]])
+    ]).toEqual([2, ['Daily'], 'monthly', [LOAD_FAILED]])
   })
 
   it('ignores a late MAX failure after switching back to Daily', async () => {

@@ -148,6 +148,20 @@ describe('portfolio-growth-calculator', () => {
       expect(result.yearSummaries[2].totalInvested).toBe(5000 + 200 * 36)
     })
 
+    it('should end the projection before the amounts outgrow the chart', () => {
+      const projectForever = (monthlyInvestment: number) =>
+        calculateProjection({
+          initialWorth: 10000,
+          monthlyInvestment,
+          yearlyGrowthRate: 0,
+          annualReturnRate: 11.5,
+          years: 10000,
+          taxRate: 22,
+        }).yearSummaries.length
+
+      expect([projectForever(585), projectForever(-585)]).toEqual([235, 238])
+    })
+
     it('should produce consistent results for same input', () => {
       const input: CalculatorInput = {
         initialWorth: 25000,

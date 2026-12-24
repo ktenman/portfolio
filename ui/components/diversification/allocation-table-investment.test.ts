@@ -81,6 +81,13 @@ describe('AllocationTable', () => {
       expect(wrapper.emitted('update:totalInvestment')).toEqual([[5000]])
     })
 
+    it('should ignore an investment below zero', async () => {
+      const wrapper = createWrapper()
+      const input = wrapper.find('.total-investment-input input')
+      await input.setValue('-5')
+      expect(wrapper.emitted('update:totalInvestment')).toBeUndefined()
+    })
+
     it('should show dash for units when no ETF selected', () => {
       const wrapper = createWrapper({
         ...fullyInvested,

@@ -19,36 +19,40 @@
       </div>
     </div>
 
-    <div v-if="isLoadingEtfs" class="py-6 text-center">
+    <AlertMessage v-if="loadFailed || !(isLoadingEtfs || etfList.length)" variant="danger">
+      Failed to load data. Please try again.
+    </AlertMessage>
+
+    <div v-else-if="!isReady" class="py-6 text-center">
       <SpinnerRing class="text-signal-indigo" label="Loading..." />
     </div>
 
     <template v-else>
       <AllocationTable
+        v-model:total-investment="totalInvestment"
+        v-model:optimize-enabled="optimizeEnabled"
+        v-model:buy-only-enabled="buyOnlyEnabled"
+        v-model:action-display-mode="actionDisplayMode"
         :allocations="allocations"
         :available-etfs="etfList"
         :is-loading-portfolio="isLoadingPortfolio"
-        :total-investment="totalInvestment"
         :selected-platforms="selectedPlatforms"
         :available-platforms="availablePlatforms"
         :current-holdings-total="currentHoldingsTotal"
-        :optimize-enabled="optimizeEnabled"
-        :buy-only-enabled="buyOnlyEnabled"
-        :action-display-mode="actionDisplayMode"
         class="mb-6"
         @update:allocation="updateAllocation"
-        @update:total-investment="onTotalInvestmentChange"
+        @update:total-investment="markDirty"
         @toggle-platform="togglePlatform"
         @toggle-all-platforms="toggleAllPlatforms"
-        @update:optimize-enabled="onOptimizeChange"
-        @update:buy-only-enabled="onBuyOnlyChange"
-        @update:action-display-mode="onActionDisplayModeChange"
+        @update:optimize-enabled="markDirty"
+        @update:buy-only-enabled="markDirty"
+        @update:action-display-mode="markDirty"
         @add="addAllocation"
         @remove="removeAllocation"
         @clear="clearAllocations"
         @load-portfolio="loadFromPortfolio"
-        @export="exportConfiguration"
-        @import="importConfiguration"
+        @export="showExportDialog = true"
+        @import="showImportDialog = true"
       />
 
       <div v-if="result" class="results-section">
@@ -80,15 +84,16 @@
     </template>
 
     <ConfigDialog
+      v-if="showExportDialog !== undefined"
       v-model="showExportDialog"
       mode="export"
       :config="currentConfig"
       :valid-etf-ids="validEtfIds"
       modal-id="exportConfigDialog"
-      @export="onExportComplete"
     />
 
     <ConfigDialog
+      v-if="showImportDialog !== undefined"
       v-model="showImportDialog"
       mode="import"
       :config="currentConfig"
@@ -100,8 +105,8 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, computed, watch, defineAsyncComponent, onMounted } from 'vue'
-import { useIntervalFn, useNow, useLocalStorage } from '@vueuse/core'
+import { ref, computed, shallowRef, defineAsyncComponent } from 'vue'
+import { useIntervalFn, useNow, useLocalStorage, until, whenever } from '@vueuse/core'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useToast } from '../../composables/use-toast'
 import { useDiversificationPlatforms } from '../../composables/use-diversification-platforms'
@@ -120,7 +125,6 @@ import DiversificationStats from './diversification-stats.vue'
 import BreakdownPanel from './breakdown-panel.vue'
 import AlertMessage from '../shared/alert-message.vue'
 import SpinnerRing from '../shared/spinner-ring.vue'
-import type { InstrumentDto } from '../../models/generated/domain-models'
 import { etfPortfolioValues } from '../../utils/etf-portfolio-value'
 import type { AllocationInput, CachedState, ActionDisplayMode } from './types'
 
@@ -157,10 +161,8 @@ const handlePriceRefresh = async () => {
     await sleep(3000)
     await queryClient.invalidateQueries({ queryKey: ['diversification-etfs'] })
     await queryClient.invalidateQueries({ queryKey: ['instruments'] })
-    if (selectedPlatforms.value.length > 0) {
-      await syncCurrentValues()
-    }
-    debouncedCalculate()
+    await syncCurrentValues()
+    calculateDiversification()
     toast.success('Prices refreshed')
   } catch {
     toast.error('Failed to refresh prices')
@@ -177,11 +179,12 @@ const actionDisplayMode = useLocalStorage<ActionDisplayMode>(
   'portfolio_action_display_mode',
   'units'
 )
-const portfolioInstruments = ref<InstrumentDto[]>([])
+const availablePlatforms = ref<string[]>([])
 const isLoadingPortfolio = ref(false)
-const isInitialized = ref(false)
-const showExportDialog = ref(false)
-const showImportDialog = ref(false)
+const storedConfig = shallowRef<CachedState | null>()
+const loadFailed = ref(false)
+const showExportDialog = ref<boolean>()
+const showImportDialog = ref<boolean>()
 
 const etfList = computed(() => availableEtfs.value ?? [])
 
@@ -190,28 +193,25 @@ const {
   resultAllocations,
   error,
   isCalculating,
+  calculateDiversification,
   debouncedCalculate,
   breakdowns,
   benchmarkBreakdowns,
   benchmarkLabel,
 } = useDiversificationResult(allocations, etfList)
 
-onMounted(async () => {
+const loadPlatforms = async () => {
   try {
-    const response = await instrumentsService.getAll()
-    portfolioInstruments.value = response.instruments
+    const { instruments } = await instrumentsService.getAll()
+    availablePlatforms.value = [...new Set(instruments.flatMap(i => i.platforms ?? []))].sort()
   } catch {
-    portfolioInstruments.value = []
+    availablePlatforms.value = []
   }
-})
+}
+
+const platformsLoaded = loadPlatforms()
 
 const validEtfIds = computed(() => new Set(etfList.value.map(e => e.instrumentId)))
-
-const availablePlatforms = computed(() => {
-  const platforms = new Set<string>()
-  portfolioInstruments.value.forEach(i => i.platforms?.forEach(p => platforms.add(p)))
-  return Array.from(platforms).sort()
-})
 
 const activeShareValue = computed(() =>
   benchmarkBreakdowns.value === null
@@ -227,9 +227,10 @@ const {
   selectedPlatforms,
   togglePlatform,
   toggleAllPlatforms,
+  withCurrentValue,
+  rememberValues,
   syncCurrentValues,
   setPlatforms,
-  applyFirstTimeDefault,
 } = useDiversificationPlatforms({
   allocations,
   availablePlatforms,
@@ -246,7 +247,7 @@ const currentConfig = computed(() => ({
   actionDisplayMode: actionDisplayMode.value,
 }))
 
-const { saveFailed, markDirty } = useDiversificationConfig(() => currentConfig.value)
+const { saveFailed, markDirty, loadConfig } = useDiversificationConfig(() => currentConfig.value)
 
 const etfById = computed(() => new Map(etfList.value.map(e => [e.instrumentId, e])))
 
@@ -273,7 +274,7 @@ const removeAllocation = (index: number) => {
 }
 
 const updateAllocation = (index: number, allocation: AllocationInput) => {
-  allocations.value[index] = allocation
+  allocations.value[index] = withCurrentValue(allocation)
   onAllocationChange()
 }
 
@@ -282,12 +283,17 @@ const onAllocationChange = () => {
   debouncedCalculate()
 }
 
-const loadFromPortfolio = async () => {
+let latestFill = 0
+
+const loadFromPortfolio = async (): Promise<void> => {
+  const fill = ++latestFill
   isLoadingPortfolio.value = true
   error.value = ''
   try {
-    const platforms = selectedPlatforms.value.length > 0 ? selectedPlatforms.value : undefined
-    const response = await instrumentsService.getAll(platforms)
+    const platforms = selectedPlatforms.value
+    const response = await instrumentsService.getAll(platforms.length > 0 ? platforms : undefined)
+    if (fill !== latestFill) return
+    if (platforms !== selectedPlatforms.value) return await loadFromPortfolio()
     const portfolioEtfs = Array.from(
       etfPortfolioValues(etfList.value, response.instruments)
     ).filter(([, value]) => value > 0)
@@ -298,98 +304,78 @@ const loadFromPortfolio = async () => {
           : 'No ETFs found in your portfolio'
       return
     }
+    rememberValues(response.instruments)
     const totalValue = portfolioEtfs.reduce((sum, [, value]) => sum + value, 0)
-    allocations.value = portfolioEtfs.map(([instrumentId, currentValue]) => ({
-      instrumentId,
-      value: Math.round((currentValue / totalValue) * 1000) / 10,
-      currentValue: selectedPlatforms.value.length > 0 ? currentValue : undefined,
-    }))
+    allocations.value = portfolioEtfs.map(([instrumentId, value]) =>
+      withCurrentValue({ instrumentId, value: Math.round((value / totalValue) * 1000) / 10 })
+    )
     markDirty()
-    debouncedCalculate()
+    calculateDiversification()
   } catch (e) {
-    error.value = getErrorMessage(e)
+    if (fill === latestFill) error.value = getErrorMessage(e)
   } finally {
     isLoadingPortfolio.value = false
   }
 }
 
 const clearAllocations = () => {
+  latestFill++
   allocations.value = [{ instrumentId: 0, value: 0 }]
-  result.value = null
+  calculateDiversification()
   markDirty()
 }
 
-const onOptimizeChange = (enabled: boolean) => {
-  optimizeEnabled.value = enabled
-  markDirty()
-}
-
-const onBuyOnlyChange = (enabled: boolean) => {
-  buyOnlyEnabled.value = enabled
-  markDirty()
-}
-
-const onActionDisplayModeChange = (mode: ActionDisplayMode) => {
-  actionDisplayMode.value = mode
-  markDirty()
-}
-
-const onTotalInvestmentChange = (value: number) => {
-  totalInvestment.value = value
-  markDirty()
-}
-
-const exportConfiguration = () => {
-  showExportDialog.value = true
-}
-
-const importConfiguration = () => {
-  showImportDialog.value = true
-}
-
-const onExportComplete = () => {
-  showExportDialog.value = false
+const applyConfig = async (config: CachedState) => {
+  optimizeEnabled.value = config.optimizeEnabled ?? false
+  buyOnlyEnabled.value = config.buyOnlyEnabled ?? false
+  totalInvestment.value = config.totalInvestment ?? 0
+  actionDisplayMode.value = config.actionDisplayMode ?? 'units'
+  calculateDiversification()
+  await setPlatforms(config.selectedPlatforms ?? [])
 }
 
 const onImportComplete = async (data: CachedState) => {
+  latestFill++
   allocations.value = data.allocations
-  optimizeEnabled.value = data.optimizeEnabled ?? false
-  buyOnlyEnabled.value = data.buyOnlyEnabled ?? false
-  totalInvestment.value = data.totalInvestment ?? 0
-  actionDisplayMode.value = data.actionDisplayMode ?? 'units'
-  await setPlatforms(data.selectedPlatforms ?? [])
+  await applyConfig(data)
   markDirty()
-  debouncedCalculate()
 }
 
-watch(
-  availableEtfs,
-  async newEtfs => {
-    if (!newEtfs || newEtfs.length === 0 || isInitialized.value) return
-    isInitialized.value = true
-    const validIds = new Set(newEtfs.map(e => e.instrumentId))
-    const dbConfig = await diversificationService.getConfig()
-    if (!dbConfig) {
-      await applyFirstTimeDefault()
-      return
-    }
-    const validAllocations = dbConfig.allocations.filter(
-      a => a.instrumentId === 0 || validIds.has(a.instrumentId)
+const fundsListed = () => until(() => etfList.value.length > 0).toBe(true)
+
+const loadStoredConfig = async () => {
+  try {
+    const config = await loadConfig().catch(() => fundsListed().then(loadConfig))
+    if (!config) await platformsLoaded
+    storedConfig.value = config ?? null
+  } catch {
+    loadFailed.value = true
+  }
+}
+
+loadStoredConfig()
+
+const isReady = computed(() => storedConfig.value !== undefined && etfList.value.length > 0)
+
+whenever(
+  isReady,
+  () => {
+    const config = storedConfig.value
+    if (!config) return setPlatforms(availablePlatforms.value)
+    const validAllocations = config.allocations.filter(
+      a => a.instrumentId === 0 || validEtfIds.value.has(a.instrumentId)
     )
+    const removed = config.allocations.length - validAllocations.length
+    if (removed > 0) toast.warning(`${removed} ETF(s) were removed because they are not available`)
     if (validAllocations.length > 0) {
       allocations.value = validAllocations.map(a => ({
         instrumentId: Number(a.instrumentId),
         value: Number(a.value),
       }))
     }
-    optimizeEnabled.value = dbConfig.optimizeEnabled ?? false
-    buyOnlyEnabled.value = dbConfig.buyOnlyEnabled ?? false
-    totalInvestment.value = dbConfig.totalInvestment ?? 0
-    actionDisplayMode.value = dbConfig.actionDisplayMode ?? 'units'
-    await setPlatforms(dbConfig.selectedPlatforms ?? [])
-    debouncedCalculate()
+    applyConfig(config)
   },
-  { immediate: true }
+  { once: true }
 )
 </script>
 

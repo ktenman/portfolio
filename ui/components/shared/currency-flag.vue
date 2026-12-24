@@ -1,6 +1,7 @@
 <template>
   <img
     v-if="flagUrl"
+    :key="flagUrl"
     :src="flagUrl"
     :alt="normalizedCurrency"
     :width="size"

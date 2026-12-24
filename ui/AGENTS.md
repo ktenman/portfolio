@@ -9,6 +9,7 @@
 - Keep components focused and under 200 lines
 - Use proper TypeScript types, avoid `any`
 - **Use `useLocalStorage` from `@vueuse/core`** instead of direct `localStorage` access for reactive persistence
+- **Use `useSetting` for a choice that follows the signed-in user** (`ui/composables/use-setting.ts`): add its name to the Kotlin enum `SettingName`, and its key and default to `SETTINGS`; keep `useLocalStorage` for state that belongs to one device
 
 ## After Making Changes
 

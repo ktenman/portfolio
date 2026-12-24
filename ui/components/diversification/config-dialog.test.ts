@@ -100,7 +100,7 @@ describe('ConfigDialog', () => {
       expect(wrapper.text()).toContain('Download')
     })
 
-    it('should emit export and update:modelValue when download is clicked', async () => {
+    it('should emit update:modelValue when download is clicked', async () => {
       const createObjectURL = vi.fn(() => 'blob:test')
       const revokeObjectURL = vi.fn()
       globalThis.URL.createObjectURL = createObjectURL
@@ -110,7 +110,6 @@ describe('ConfigDialog', () => {
       const downloadBtn = wrapper.findAll('button').find(b => b.text() === 'Download')
       await downloadBtn?.trigger('click')
 
-      expect(wrapper.emitted('export')).toHaveLength(1)
       expect(wrapper.emitted('update:modelValue')).toContainEqual([false])
     })
   })

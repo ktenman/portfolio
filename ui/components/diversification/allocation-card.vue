@@ -7,6 +7,13 @@
         @change="onInstrumentChange"
       >
         <option :value="0" disabled>Select ETF</option>
+        <option
+          v-if="allocation.instrumentId && !selectedEtf"
+          :value="allocation.instrumentId"
+          disabled
+        >
+          Not available
+        </option>
         <option v-for="etf in availableEtfs" :key="etf.instrumentId" :value="etf.instrumentId">
           {{ formatTickerSymbol(etf.symbol) }}
         </option>
@@ -45,15 +52,12 @@
     </div>
     <div class="allocation-card-input">
       <label>{{ inputLabel }}</label>
-      <input
-        :value="allocation.value"
-        type="number"
+      <number-input
+        :model-value="allocation.value"
         class="form-control form-control-sm"
-        min="0"
         max="100"
         step="0.1"
-        @input="onValueChange"
-        @wheel="blurOnWheel"
+        @update:model-value="emit('update:allocation', { ...allocation, value: $event })"
       />
     </div>
     <div
@@ -76,10 +80,10 @@
 
 <script lang="ts" setup>
 import { computed } from 'vue'
-import { blurOnWheel } from '../../utils/dom'
 import { formatTer, formatReturn, formatCurrencyWithSymbol } from '../../utils/formatters'
 import { formatTickerSymbol } from '../../utils/ticker-symbol'
 import CurrencyFlag from '../shared/currency-flag.vue'
+import NumberInput from '../shared/number-input.vue'
 import type { EtfDetailDto } from '../../models/generated/domain-models'
 import type { AllocationInput, ActionDisplayMode } from './types'
 
@@ -168,14 +172,6 @@ const onInstrumentChange = (event: Event) => {
   emit('update:allocation', {
     ...props.allocation,
     instrumentId: Number(target.value),
-  })
-}
-
-const onValueChange = (event: Event) => {
-  const target = event.target as HTMLInputElement
-  emit('update:allocation', {
-    ...props.allocation,
-    value: Number(target.value) || 0,
   })
 }
 </script>

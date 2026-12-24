@@ -99,6 +99,7 @@ import { computed, ref } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/vue-query'
+import { useSetting } from '../../composables/use-setting'
 import { useToast } from '../../composables/use-toast'
 import { usePriceChangePeriod } from '../../composables/use-time-range'
 import { useSortableTable } from '../../composables/use-sortable-table'
@@ -114,7 +115,7 @@ import InstrumentModal from './instrument-modal.vue'
 import XirrWindowsModal from './xirr-windows-modal.vue'
 import AnnualWindowsModal from './annual-windows-modal.vue'
 import { instrumentsService, portfolioSummaryService } from '../../services/api'
-import { InstrumentDto } from '../../models/generated/domain-models'
+import { InstrumentDto, SettingName } from '../../models/generated/domain-models'
 import { STORAGE_KEYS } from '../../constants'
 
 type InstrumentsView = 'table' | 'heatmap'
@@ -129,7 +130,7 @@ const route = useRoute()
 const view = computed<InstrumentsView>(() =>
   route.params.view === 'heatmap' ? 'heatmap' : 'table'
 )
-const showActiveOnly = useLocalStorage<boolean>(STORAGE_KEYS.SHOW_ACTIVE_ONLY, true)
+const showActiveOnly = useSetting<boolean>(SettingName.INSTRUMENT_ACTIVE_ONLY)
 const filtersOpen = useLocalStorage<boolean>(STORAGE_KEYS.INSTRUMENTS_FILTERS_OPEN, true)
 const isInstrumentModalOpen = ref(false)
 const isXirrWindowsModalOpen = ref(false)
@@ -146,27 +147,14 @@ const { data: allInstruments } = useQuery({
 })
 
 const availablePlatforms = computed(() => {
-  if (!allInstruments.value) return []
-
-  const platformSet = new Set<string>()
-  allInstruments.value.instruments.forEach(instrument => {
-    if (
-      instrument.platforms &&
-      instrument.platforms.length > 0 &&
-      ((instrument.totalInvestment && Number(instrument.totalInvestment) > 0) ||
-        (instrument.quantity && Number(instrument.quantity) > 0))
-    ) {
-      instrument.platforms.forEach(platform => {
-        platformSet.add(platform)
-      })
-    }
-  })
-
-  return Array.from(platformSet).sort()
+  const held = allInstruments.value?.instruments.filter(
+    instrument => Number(instrument.totalInvestment) > 0 || Number(instrument.quantity) > 0
+  )
+  return [...new Set(held?.flatMap(instrument => instrument.platforms ?? []))].sort()
 })
 
 const { selectedPlatforms, activePlatforms, togglePlatform, toggleAllPlatforms } =
-  usePlatformFilter(STORAGE_KEYS.SELECTED_PLATFORMS, availablePlatforms)
+  usePlatformFilter(SettingName.INSTRUMENT_PLATFORMS, availablePlatforms)
 
 const {
   data: rawItems,

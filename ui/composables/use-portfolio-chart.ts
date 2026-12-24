@@ -1,14 +1,14 @@
 import { computed, Ref } from 'vue'
-import { useLocalStorage } from '@vueuse/core'
 import {
   BenchmarkIndex,
   BenchmarkPointDto,
   PortfolioSummaryDto,
+  SettingName,
 } from '../models/generated/domain-models'
 import { buildPerformanceSeries } from '../services/benchmark-comparison'
 import { sortSummariesByDateAsc } from '../services/summary-aggregator'
-import { STORAGE_KEYS } from '../constants'
 import { CHART_COLORS } from '../constants/chart-colors'
+import { useSetting } from './use-setting'
 
 export const BENCHMARKS = [
   { key: 'sp500', index: BenchmarkIndex.SP500, label: 'S&P 500', color: CHART_COLORS[1] },
@@ -141,7 +141,7 @@ export function usePerformanceChart(
 }
 
 export function useBenchmarkSelection() {
-  const stored = useLocalStorage<string>(STORAGE_KEYS.SUMMARY_CHART_MODE, '')
+  const stored = useSetting<string>(SettingName.SUMMARY_BENCHMARKS)
 
   return computed<BenchmarkKey[]>({
     get: () =>
