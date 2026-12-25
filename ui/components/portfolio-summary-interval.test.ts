@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { ref } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PortfolioSummary from './portfolio-summary.vue'
@@ -29,8 +30,14 @@ vi.mock('@vueuse/core', async importOriginal => ({
     load: () => Promise<void>,
     options: { canLoadMore: () => boolean }
   ) => {
-    scroll.load = load
+    const isLoading = ref(false)
+    scroll.load = async () => {
+      isLoading.value = true
+      await load()
+      isLoading.value = false
+    }
     scroll.canLoadMore = options.canLoadMore
+    return { isLoading }
   },
 }))
 
@@ -349,6 +356,35 @@ describe('PortfolioSummary interval', () => {
     await settle()
 
     expect([has(wrapper, '.portfolio-headline'), scroll.canLoadMore()]).toEqual([true, false])
+  })
+
+  it('shows that older days are on their way while a refresh is still running', async () => {
+    vi.mocked(portfolioSummaryService.getHistorical)
+      .mockResolvedValueOnce(historicalPage(3))
+      .mockReturnValue(new Promise(() => {}))
+    const queryClient = createQueryClient()
+    const wrapper = mountPage(queryClient)
+    await settle()
+    queryClient.invalidateQueries({ queryKey: ['portfolio-summary', 'historical'] })
+    await settle()
+
+    scroll.load()
+    await settle()
+
+    expect(nextPageSkeleton(wrapper)).toBe(true)
+  })
+
+  it('says when only today could not be loaded and still offers older days', async () => {
+    vi.mocked(portfolioSummaryService.getHistorical).mockResolvedValue(historicalPage(3))
+    vi.mocked(portfolioSummaryService.getCurrent).mockRejectedValue(new Error('Server is down'))
+    const wrapper = mountPage()
+
+    await settle()
+
+    expect([
+      wrapper.findAll('.alert-danger').map(alert => alert.text()),
+      scroll.canLoadMore(),
+    ]).toEqual([['Server is down'], true])
   })
 
   it('stops daily paging as soon as Monthly is pressed', async () => {

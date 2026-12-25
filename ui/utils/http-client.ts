@@ -62,9 +62,10 @@ const request = async <T>(
     ...encodeBody(body),
   }).catch((error: Error) => fail(500, error.message, url))
 
+  if (response.redirected) return fail(401, 'Signed out', url)
   if (!response.ok) {
     const data = (await parseBody(response).catch(() => undefined)) as ApiErrorResponse | undefined
-    return fail(response.status, response.statusText, url, data)
+    return fail(response.status, `Request failed with status ${response.status}`, url, data)
   }
   return (await parseBody(response)) as T
 }

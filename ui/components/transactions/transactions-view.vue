@@ -69,6 +69,8 @@
       </div>
     </div>
 
+    <alert-message v-if="error" variant="danger">{{ error.message }}</alert-message>
+
     <div v-if="transactions?.length" class="stats-container mb-6">
       <div class="stat-card">
         <div class="stat-label">Total Realized Profit</div>
@@ -96,7 +98,11 @@
       </div>
     </div>
 
-    <transaction-table :is-loading="isLoading" :transactions="transactions || []" />
+    <transaction-table
+      v-if="isLoading || transactions"
+      :is-loading="isLoading"
+      :transactions="transactions || []"
+    />
   </div>
 </template>
 
@@ -105,6 +111,7 @@ import { computed } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import { useQuery } from '@tanstack/vue-query'
 import TransactionTable from './transaction-table.vue'
+import AlertMessage from '../shared/alert-message.vue'
 import PlatformFilter from '../shared/platform-filter.vue'
 import FilterToggle from '../shared/filter-toggle.vue'
 import { transactionsService } from '../../services/api'
@@ -130,7 +137,11 @@ const {
 
 const filtersOpen = useLocalStorage<boolean>(STORAGE_KEYS.TRANSACTIONS_FILTERS_OPEN, true)
 
-const { data: transactionsResponse, isLoading } = useQuery({
+const {
+  data: transactionsResponse,
+  isLoading,
+  error,
+} = useQuery({
   queryKey: ['transactions', activePlatforms, fromDate, untilDate],
   queryFn: () =>
     transactionsService.getAll(

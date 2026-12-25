@@ -158,6 +158,13 @@ describe('httpClient', () => {
       expect([before, window.location.href.split('?')[0]]).toEqual(['', '/login'])
     })
 
+    it.each([200, 404])('should treat a %i from the login page as a 401', async status => {
+      const loginPage = new Response('<!doctype html><title>Logi sisse – õun</title>', { status })
+      fetchMock.mockResolvedValue(Object.defineProperty(loginPage, 'redirected', { value: true }))
+      await expect(httpClient.get('/test')).rejects.toMatchObject({ status: 401 })
+      expect(window.location.href).toBe('/login?redirect=%2Fradio%2Fcatch-up%3Fday%3D2026-10-21')
+    })
+
     it('should throw ApiError with response data', async () => {
       fetchMock.mockResolvedValue(
         jsonResponse(
@@ -184,7 +191,7 @@ describe('httpClient', () => {
       await expect(httpClient.get('/test-endpoint')).rejects.toMatchObject({
         name: 'ApiError',
         status: 500,
-        message: 'Internal Server Error',
+        message: 'Request failed with status 500',
         debugMessage: 'Request failed: /test-endpoint',
         validationErrors: {},
       })
@@ -197,7 +204,7 @@ describe('httpClient', () => {
       await expect(httpClient.get('/test')).rejects.toMatchObject({
         name: 'ApiError',
         status: 502,
-        message: 'Bad Gateway',
+        message: 'Request failed with status 502',
         debugMessage: 'Request failed: /test',
       })
     })

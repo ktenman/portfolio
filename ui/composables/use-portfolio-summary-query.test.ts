@@ -406,6 +406,20 @@ describe('usePortfolioSummaryQuery', () => {
       )
     })
 
+    it('should finish a running refresh of the past days before asking for older ones', async () => {
+      const { queryResult, queryClient } = setupQuery()
+      await flushPromises()
+      const missed = createPortfolioSummaryDto({ date: '2023-12-28' })
+      const refreshed = { ...mockPage, content: [missed] }
+      vi.mocked(portfolioSummaryService.getHistorical).mockResolvedValueOnce(refreshed)
+
+      queryClient.refetchQueries({ queryKey: ['portfolio-summary', 'historical'] })
+      queryResult.fetchSummaries()
+      await flushPromises()
+
+      expect(queryResult.summaries.value).toContainEqual(missed)
+    })
+
     it('should combine loading states correctly', async () => {
       vi.mocked(portfolioSummaryService.getHistorical).mockImplementation(
         () => new Promise(() => {})

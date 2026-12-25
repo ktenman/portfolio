@@ -54,7 +54,6 @@ export function usePortfolioSummaryQuery(
     data: historicalData,
     fetchNextPage,
     hasNextPage,
-    isFetchingNextPage,
     isLoading: isLoadingHistorical,
     isLoadingError,
     error: historicalError,
@@ -72,7 +71,11 @@ export function usePortfolioSummaryQuery(
     staleTime: STALE_TIME,
   })
 
-  const { data: currentSummary, isLoading: isLoadingCurrent } = useQuery({
+  const {
+    data: currentSummary,
+    isLoading: isLoadingCurrent,
+    error: currentError,
+  } = useQuery({
     queryKey: ['portfolio-summary', 'current', platformsKey],
     queryFn: () => portfolioSummaryService.getCurrent(activePlatforms.value),
   })
@@ -182,7 +185,7 @@ export function usePortfolioSummaryQuery(
   const reversedSummaries = computed(() => [...sortedSummaries.value].reverse())
 
   const isLoading = computed(() => isLoadingHistorical.value || isLoadingCurrent.value)
-  const error = computed(() => historicalError.value?.message || null)
+  const error = computed(() => (historicalError.value ?? currentError.value)?.message || null)
   const rangeError = computed(
     () =>
       seriesError.value?.message ||
@@ -202,7 +205,6 @@ export function usePortfolioSummaryQuery(
     reversedSummaries,
     isLoading,
     isLoadingError,
-    isFetching: isFetchingNextPage,
     isRangeLoading: computed(
       () =>
         isSeriesPending.value ||
@@ -213,8 +215,8 @@ export function usePortfolioSummaryQuery(
     error,
     rangeError,
     recalculationMessage,
-    hasMoreData: hasNextPage,
-    fetchSummaries: fetchNextPage,
+    hasMoreData: computed(() => hasNextPage.value && !historicalError.value),
+    fetchSummaries: () => fetchNextPage({ cancelRefetch: false }),
     loadBenchmarks: () => {
       isBenchmarkNear.value = true
     },
