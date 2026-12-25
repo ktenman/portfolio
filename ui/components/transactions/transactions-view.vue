@@ -98,7 +98,11 @@
       </div>
     </div>
 
-    <transaction-table :is-loading="isLoading" :transactions="transactions || []" />
+    <transaction-table
+      v-if="isLoading || transactions"
+      :is-loading="isLoading"
+      :transactions="transactions || []"
+    />
   </div>
 </template>
 

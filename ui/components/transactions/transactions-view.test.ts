@@ -81,7 +81,18 @@ describe('transactions-view', () => {
     await wrapper.queryClient.refetchQueries({ queryKey: ['transactions'] })
     await flushPromises()
 
-    expect(wrapper.find('[role="alert"]').text()).toBe('Bad Gateway')
+    expect([wrapper.find('[role="alert"]').text(), wrapper.findAll('.stat-card').length]).toEqual([
+      'Bad Gateway',
+      4,
+    ])
+  })
+
+  it('should not call the list empty when it could not be loaded', async () => {
+    vi.mocked(transactionsService.getAll).mockRejectedValue(new Error('Bad Gateway'))
+
+    const wrapper = await open()
+
+    expect(wrapper.text()).not.toContain('No transactions found')
   })
 
   it('should filter by an Until date typed by hand', async () => {

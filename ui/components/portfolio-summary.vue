@@ -138,7 +138,7 @@
         <loading-veil v-if="view === 'pending'" delayed :message="loading" />
       </div>
 
-      <div v-if="isFetching && !isFullHistory" class="mt-4 text-center">
+      <div v-if="isLoadingOlder && !isFullHistory" class="mt-4 text-center">
         <skeleton-loader type="text" :lines="2" />
       </div>
     </template>
@@ -233,7 +233,6 @@ const {
   isLoading,
   isLoadingError,
   isRecalculating,
-  isFetching,
   isRangeLoading,
   error,
   rangeError,
@@ -335,16 +334,14 @@ const { view, announcement, choose, loading } = useSummaryInterval(interval, {
   platforms: selectedPlatforms,
 })
 
-useInfiniteScroll(
+const { isLoading: isLoadingOlder } = useInfiniteScroll(
   window,
   async () => {
-    if (isFetching.value) return
     await fetchSummaries()
   },
   {
     distance: 100,
-    canLoadMore: () =>
-      viewState.value === 'SUCCESS' && !error.value && !isFullHistory.value && !!hasMoreData?.value,
+    canLoadMore: () => viewState.value === 'SUCCESS' && !isFullHistory.value && hasMoreData.value,
   }
 )
 
