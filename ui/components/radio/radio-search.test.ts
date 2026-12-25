@@ -9,10 +9,6 @@ import { Station } from '../../models/generated/domain-models'
 import { nothingFound, radioSearch } from './radio-fixture'
 
 vi.mock('../../services/api', () => ({ radioService: { search: vi.fn() } }))
-vi.mock('../../composables/use-auth-state', async () => {
-  const { ref } = await import('vue')
-  return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
-})
 
 enableAutoUnmount(afterEach)
 

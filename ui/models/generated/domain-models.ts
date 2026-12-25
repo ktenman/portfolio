@@ -128,6 +128,15 @@ export interface IntradaySummaryPointDto extends Serializable {
     earningsPerMonth: number;
 }
 
+export interface BenchmarkHoldingDto {
+    holdingName: string;
+    percentageOfTotal: number;
+    holdingSector: string | null;
+    holdingIndustry: string | null;
+    holdingCountryCode: string | null;
+    holdingCountryName: string | null;
+}
+
 export interface BenchmarkPointDto extends Serializable {
     date: DateAsString;
     price: number;

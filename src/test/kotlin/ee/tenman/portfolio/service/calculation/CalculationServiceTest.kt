@@ -9,36 +9,23 @@ import ch.tutteli.atrium.api.fluent.en_GB.toContain
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.fluent.en_GB.toHaveSize
 import ch.tutteli.atrium.api.verbs.expect
-import ee.tenman.portfolio.domain.DailyPrice
-import ee.tenman.portfolio.domain.ProviderName
+import ee.tenman.portfolio.domain.DailyPricePoint
+import ee.tenman.portfolio.dto.CalculationResult
+import ee.tenman.portfolio.service.calculation.xirr.CashFlow
 import io.mockk.every
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import java.math.BigDecimal
+import java.math.RoundingMode
 import java.time.LocalDate
 import java.util.Optional
 import kotlin.math.abs
 
 class CalculationServiceTest : CalculationServiceTestBase() {
-  private fun createDailyPrice(
-    date: LocalDate,
-    price: BigDecimal,
-  ): DailyPrice =
-    DailyPrice(
-      instrument = testInstrument,
-      entryDate = date,
-      providerName = ProviderName.FT,
-      openPrice = price,
-      highPrice = price,
-      lowPrice = price,
-      closePrice = price,
-      volume = 1000L,
-    )
-
   private fun stubPrices(vararg prices: Pair<Int, Double>) {
     val dailyPrices =
       prices.map { (daysAgo, price) ->
-        createDailyPrice(today.minusDays(daysAgo.toLong()), BigDecimal(price.toString()))
+        DailyPricePoint(testInstrument.id, today.minusDays(daysAgo.toLong()), BigDecimal(price.toString()))
       }
     every { dataRetrievalService.findAllByInstrument(testInstrument) } returns dailyPrices
   }
@@ -51,10 +38,15 @@ class CalculationServiceTest : CalculationServiceTestBase() {
     val dates = listOf(startDate, startDate.plusDays(15), startDate.plusDays(30), startDate.plusDays(45), today)
     val prices =
       dates.mapIndexed { index, date ->
-        createDailyPrice(date, BigDecimal(startPrice + ((endPrice - startPrice) * (index / 4.0))))
+        DailyPricePoint(testInstrument.id, date, BigDecimal(startPrice + ((endPrice - startPrice) * (index / 4.0))))
       }
     every { dataRetrievalService.findAllByInstrument(testInstrument) } returns prices
   }
+
+  private fun rounded(result: CalculationResult) =
+    CalculationResult(result.cashFlows.map { it.copy(amount = rounded(it.amount)) }, rounded(result.median), rounded(result.average))
+
+  private fun rounded(value: Double): Double = value.toBigDecimal().setScale(8, RoundingMode.HALF_UP).toDouble()
 
   @Test
   fun `should return empty list when no daily prices exist`() {
@@ -226,6 +218,25 @@ class CalculationServiceTest : CalculationServiceTestBase() {
     expect(result.median).toBeGreaterThan(0.0)
     expect(result.average).toBeGreaterThan(0.0)
     expect(result.cashFlows).notToBeEmpty()
+  }
+
+  @Test
+  fun `should return every rolling xirr oldest first with its median and average`() {
+    stubPrices(163 to 17.37, 131 to 19.02, 104 to 0.0, 97 to 16.281, 71 to 23.9, 45 to 3.113, 2 to 21.0077)
+    expect(rounded(calculationService.getCalculationResult())).toEqual(
+      CalculationResult(
+        cashFlows =
+          listOf(
+            CashFlow(181.73196613, LocalDate.of(2024, 1, 5)),
+            CashFlow(-30.11429919, LocalDate.of(2024, 2, 8)),
+            CashFlow(255.01724747, LocalDate.of(2024, 3, 5)),
+            CashFlow(-99.0, LocalDate.of(2024, 3, 31)),
+            CashFlow(53.93620732, LocalDate.of(2024, 5, 13)),
+          ),
+        median = 53.93620732,
+        average = 72.31422435,
+      ),
+    )
   }
 
   @Test

@@ -58,7 +58,7 @@ class RadioDayService(
   private fun takes(
     scope: List<Station>,
     now: Long,
-  ): List<Take> = radioArchiveService.recordings().map { it.take(now) }.filter { it.station in scope }
+  ): List<Take> = radioArchiveService.takes(now).filter { it.station in scope }
 
   private fun rows(
     scope: List<Station>,

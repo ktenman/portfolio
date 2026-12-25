@@ -40,6 +40,14 @@ class RadioArchiveService(
 
   fun statuses(): List<RecordingStatus> = directories(radioProperties.recordings).mapNotNull { readable(it, ::readStatus) }
 
+  fun takes(now: Long): List<Take> =
+    directories(radioProperties.recordings).mapNotNull { directory ->
+      readable(directory) { readStatus(it).take(it.fileName.toString(), now) }
+    }
+
+  fun format(name: String): AudioFormat? =
+    directory(name, STATUS_FILE)?.let { directory -> readable(directory) { formatOf(it, readStatus(it)) } }
+
   fun transcript(name: String): List<TranscriptLine>? {
     val directory = directory(name, TRANSCRIPT_FILE) ?: return null
     val edit = read<EditList>(directory.resolve(EDIT_LIST_FILE))

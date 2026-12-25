@@ -12,10 +12,15 @@ import {
   sortSummariesByDateAsc,
   flattenPages,
 } from '../services/summary-aggregator'
-import { useAuthState } from './use-auth-state'
 import { useSummaryCalendarQuery } from './use-summary-calendar-query'
 import { DEFAULT_CHART_RANGE } from './use-time-range'
-import { BENCHMARKS, type ChartBenchmark, type ChartSummary } from './use-portfolio-chart'
+import {
+  BENCHMARKS,
+  useBenchmarkSelection,
+  type ChartBenchmark,
+  type ChartSummary,
+} from './use-portfolio-chart'
+import { STALE_TIME } from '../constants'
 import { type BenchmarkIndex, TimeRange } from '../models/generated/domain-models'
 
 const INTRADAY_RANGES: TimeRange[] = [
@@ -38,7 +43,6 @@ export function usePortfolioSummaryQuery(
   const queryClient = useQueryClient()
   const recalculationMessage = ref('')
   const pageSize = 30
-  const { isAuthenticated } = useAuthState()
 
   const platformsKey = computed(() => selectedPlatforms?.value ?? [])
   const activePlatforms = computed(() =>
@@ -52,6 +56,7 @@ export function usePortfolioSummaryQuery(
     hasNextPage,
     isFetchingNextPage,
     isLoading: isLoadingHistorical,
+    isLoadingError,
     error: historicalError,
   } = useInfiniteQuery({
     queryKey: ['portfolio-summary', 'historical', platformsKey],
@@ -64,32 +69,31 @@ export function usePortfolioSummaryQuery(
       return undefined
     },
     initialPageParam: 0,
-    enabled: isAuthenticated,
+    staleTime: STALE_TIME,
   })
 
   const { data: currentSummary, isLoading: isLoadingCurrent } = useQuery({
     queryKey: ['portfolio-summary', 'current', platformsKey],
     queryFn: () => portfolioSummaryService.getCurrent(activePlatforms.value),
-    enabled: isAuthenticated,
   })
 
   const calendar = useSummaryCalendarQuery({
     platformsKey,
     activePlatforms,
-    isAuthenticated,
     currentSummary,
     isFullHistory,
   })
 
   const {
     data: seriesData,
-    isFetching: isFetchingSeries,
+    isPending: isSeriesPending,
+    isPlaceholderData: isSeriesStale,
     error: seriesError,
   } = useQuery({
     queryKey: ['portfolio-summary', 'series', platformsKey, rangeKey],
     queryFn: () => portfolioSummaryService.getSeries(rangeKey.value, activePlatforms.value),
     placeholderData: keepPreviousData,
-    enabled: isAuthenticated,
+    staleTime: STALE_TIME,
   })
 
   const isIntradayRange = computed(() => INTRADAY_RANGES.includes(rangeKey.value))
@@ -102,15 +106,22 @@ export function usePortfolioSummaryQuery(
     queryKey: ['portfolio-summary', 'intraday', platformsKey, rangeKey],
     queryFn: () => portfolioSummaryService.getIntraday(rangeKey.value, activePlatforms.value),
     placeholderData: keepPreviousData,
-    enabled: computed(() => isAuthenticated.value && isIntradayRange.value),
+    enabled: isIntradayRange,
   })
+
+  const selectedBenchmarks = useBenchmarkSelection()
+  const isBenchmarkNear = ref(false)
+  const wantsBenchmarks = computed(
+    () => isBenchmarkNear.value || selectedBenchmarks.value.length > 0
+  )
 
   const benchmarkQuery = (index: BenchmarkIndex) =>
     useQuery({
       queryKey: ['portfolio-summary', 'benchmark', rangeKey, index],
       queryFn: () => portfolioSummaryService.getBenchmark(rangeKey.value, index),
       placeholderData: keepPreviousData,
-      enabled: isAuthenticated,
+      staleTime: STALE_TIME,
+      enabled: wantsBenchmarks,
     })
 
   const benchmarkQueries = BENCHMARKS.map(benchmark => ({
@@ -126,7 +137,6 @@ export function usePortfolioSummaryQuery(
       ...(await portfolioSummaryService.getRangeChange(rangeKey.value, activePlatforms.value)),
     }),
     placeholderData: keepPreviousData,
-    enabled: isAuthenticated,
   })
 
   const recalculateMutation = useMutation({
@@ -191,9 +201,13 @@ export function usePortfolioSummaryQuery(
     sortedSummaries,
     reversedSummaries,
     isLoading,
+    isLoadingError,
     isFetching: isFetchingNextPage,
     isRangeLoading: computed(
-      () => isFetchingSeries.value || (isIntradayRange.value && isIntradayStale.value)
+      () =>
+        isSeriesPending.value ||
+        isSeriesStale.value ||
+        (isIntradayRange.value && isIntradayStale.value)
     ),
     isRecalculating: recalculateMutation.isPending,
     error,
@@ -201,6 +215,9 @@ export function usePortfolioSummaryQuery(
     recalculationMessage,
     hasMoreData: hasNextPage,
     fetchSummaries: fetchNextPage,
+    loadBenchmarks: () => {
+      isBenchmarkNear.value = true
+    },
     recalculate: () => recalculateMutation.mutate(),
   }
 }

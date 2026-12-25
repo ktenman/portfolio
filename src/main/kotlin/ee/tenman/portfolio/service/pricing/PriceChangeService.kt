@@ -2,9 +2,9 @@ package ee.tenman.portfolio.service.pricing
 
 import ee.tenman.portfolio.common.percentOf
 import ee.tenman.portfolio.domain.Instrument
-import ee.tenman.portfolio.domain.PriceSnapshot
 import ee.tenman.portfolio.domain.TimeRange
 import ee.tenman.portfolio.model.PriceChange
+import ee.tenman.portfolio.repository.PriceSnapshotRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -16,11 +16,10 @@ import java.time.LocalDate
 @Service
 class PriceChangeService(
   private val dailyPriceService: DailyPriceService,
-  private val priceSnapshotService: PriceSnapshotService,
+  private val priceSnapshotRepository: PriceSnapshotRepository,
   private val clock: Clock,
 ) {
   companion object {
-    private val MAX_SNAPSHOT_AGE: Duration = Duration.ofHours(6)
     private const val PERCENT_SCALE = 10
     private const val PREVIOUS_PRICE_LOOKBACK_DAYS = 5L
   }
@@ -40,23 +39,13 @@ class PriceChangeService(
 
   private fun getPriceChangesFromSnapshots(instruments: Collection<Instrument>): Map<Long, PriceChange> {
     val now = Instant.now(clock)
-    val targetHour = now.minus(Duration.ofHours(24))
-    val snapshots =
-      priceSnapshotService
-        .findAllBetween(instruments.map { it.id }, targetHour.minus(MAX_SNAPSHOT_AGE), now)
-        .groupBy { it.instrument.id }
-    return instruments
-      .mapNotNull { instrument ->
-        val own = snapshots[instrument.id].orEmpty().filter { it.providerName == instrument.providerName }
-        val current = own.closestAtOrBefore(now) ?: return@mapNotNull null
-        val previous = own.closestAtOrBefore(targetHour) ?: return@mapNotNull null
-        instrument.id to change(current.price, previous.price)
-      }.toMap()
-  }
-
-  private fun List<PriceSnapshot>.closestAtOrBefore(referenceTime: Instant): PriceSnapshot? {
-    val earliest = referenceTime.minus(MAX_SNAPSHOT_AGE)
-    return filter { it.snapshotHour in earliest..referenceTime }.maxByOrNull { it.snapshotHour }
+    val dayAgo = now.minus(Duration.ofHours(24))
+    val prices = priceSnapshotRepository.findFreshPricesAt(instruments.map { it.id }, listOf(now, dayAgo)).groupBy { it.capturedAt }
+    val previousPrices = prices[dayAgo].orEmpty().associate { it.instrumentId to it.price }
+    return prices[now]
+      .orEmpty()
+      .mapNotNull { current -> previousPrices[current.instrumentId]?.let { current.instrumentId to change(current.price, it) } }
+      .toMap()
   }
 
   private fun getPriceChangesFromDailyPrices(

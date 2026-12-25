@@ -45,6 +45,42 @@ class MinutePricePointQueriesImpl(
       .list()
 }
 
+interface PriceSnapshotQueries {
+  fun findFreshPricesAt(
+    instrumentIds: List<Long>,
+    times: List<Instant>,
+  ): List<MinutePricePoint>
+}
+
+class PriceSnapshotQueriesImpl(
+  private val jdbcClient: JdbcClient,
+) : PriceSnapshotQueries {
+  override fun findFreshPricesAt(
+    instrumentIds: List<Long>,
+    times: List<Instant>,
+  ): List<MinutePricePoint> =
+    jdbcClient
+      .sql(
+        """
+        SELECT t.n, i.id, latest.price
+        FROM instrument i
+        CROSS JOIN unnest(ARRAY[:times]::timestamptz[]) WITH ORDINALITY AS t(at, n)
+        JOIN LATERAL (
+          SELECT s.price
+          FROM price_snapshot s
+          WHERE s.instrument_id = i.id AND s.provider_name = i.provider_name
+            AND s.snapshot_hour BETWEEN t.at - INTERVAL '6 hours' AND t.at
+          ORDER BY s.snapshot_hour DESC
+          LIMIT 1
+        ) latest ON true
+        WHERE i.id = ANY(ARRAY[:instrumentIds]::bigint[])
+        """,
+      ).param("times", times.map { it.atOffset(ZoneOffset.UTC) })
+      .param("instrumentIds", instrumentIds)
+      .query { row, _ -> MinutePricePoint(row.getLong(2), times[row.getInt(1) - 1], row.getBigDecimal(3)) }
+      .list()
+}
+
 interface DailyPricePointQueries {
   fun findPricePointsSince(
     held: Map<Long, ClosedRange<LocalDate>>,
@@ -55,6 +91,8 @@ interface DailyPricePointQueries {
     instrumentIds: Collection<Long>,
     dates: Collection<LocalDate>,
   ): List<DailyPricePoint>
+
+  fun findDailyPricePoints(instrumentId: Long): List<DailyPricePoint>
 }
 
 private val dailyPricePoint =
@@ -123,6 +161,19 @@ class DailyPricePointQueriesImpl(
         """,
       ).param("instrumentIds", instrumentIds)
       .param("dates", dates)
+      .query(dailyPricePoint)
+      .list()
+
+  override fun findDailyPricePoints(instrumentId: Long): List<DailyPricePoint> =
+    jdbcClient
+      .sql(
+        """
+        SELECT DISTINCT ON (entry_date) instrument_id, entry_date, close_price
+        FROM daily_price
+        WHERE instrument_id = :instrumentId
+        ORDER BY entry_date, provider_name DESC
+        """,
+      ).param("instrumentId", instrumentId)
       .query(dailyPricePoint)
       .list()
 }

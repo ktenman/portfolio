@@ -3,6 +3,7 @@ import { ref, type Ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import { usePortfolioSummaryQuery } from './use-portfolio-summary-query'
 import { portfolioSummaryService } from '../services/api'
+import { STORAGE_KEYS } from '../constants'
 import { renderWithProviders } from '../tests/test-utils'
 import type {
   IntradaySummaryPointDto,
@@ -13,13 +14,6 @@ import { createPortfolioSummaryDto } from '../tests/fixtures'
 import { BenchmarkIndex, TimeRange } from '../models/generated/domain-models'
 
 vi.mock('../services/api')
-vi.mock('./use-auth-state', () => ({
-  useAuthState: () => ({
-    isAuthenticated: ref(true),
-    isAuthChecking: ref(false),
-    checkAuth: vi.fn().mockResolvedValue(true),
-  }),
-}))
 
 const mockCurrentSummary: PortfolioSummaryDto = createPortfolioSummaryDto({
   date: '2023-12-31',
@@ -75,6 +69,7 @@ const mockPage: Page<PortfolioSummaryDto> = {
 
 describe('usePortfolioSummaryQuery', () => {
   beforeEach(() => {
+    localStorage.clear()
     vi.clearAllMocks()
     vi.mocked(portfolioSummaryService.getHistorical).mockResolvedValue(mockPage)
     vi.mocked(portfolioSummaryService.getCurrent).mockResolvedValue(mockCurrentSummary)
@@ -217,6 +212,23 @@ describe('usePortfolioSummaryQuery', () => {
 
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['portfolio-summary'] })
       expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['instruments'] })
+    })
+
+    it('should ask for the past days again after a recalculation', async () => {
+      vi.mocked(portfolioSummaryService.recalculate).mockResolvedValue({ message: 'Done' })
+      const { queryResult } = setupQuery()
+      queryResult.loadBenchmarks()
+      await flushPromises()
+      vi.clearAllMocks()
+
+      queryResult.recalculate()
+      await flushPromises()
+
+      expect([
+        vi.mocked(portfolioSummaryService.getHistorical).mock.calls.length,
+        vi.mocked(portfolioSummaryService.getSeries).mock.calls.length,
+        vi.mocked(portfolioSummaryService.getBenchmark).mock.calls.length,
+      ]).toEqual([1, 2, 2])
     })
 
     it('should handle recalculation error', async () => {
@@ -498,6 +510,7 @@ describe('usePortfolioSummaryQuery', () => {
       )
       const range = ref(TimeRange.ONE_YEAR)
       const { queryResult } = setupQuery(undefined, range)
+      queryResult.loadBenchmarks()
 
       await vi.waitFor(() => expect(queryResult.benchmarks.value[0].points).toHaveLength(1), {
         timeout: 5000,
@@ -514,7 +527,8 @@ describe('usePortfolioSummaryQuery', () => {
     })
 
     it('should fetch benchmark series while only a subset of platforms is selected', async () => {
-      setupQuery(ref(['LIGHTYEAR']), ref(TimeRange.ONE_YEAR))
+      const { queryResult } = setupQuery(ref(['LIGHTYEAR']), ref(TimeRange.ONE_YEAR))
+      queryResult.loadBenchmarks()
 
       await vi.waitFor(
         () =>
@@ -524,6 +538,23 @@ describe('usePortfolioSummaryQuery', () => {
           ),
         { timeout: 5000 }
       )
+    })
+
+    it('should not ask for a benchmark while none is selected', async () => {
+      setupQuery()
+
+      await flushPromises()
+
+      expect(portfolioSummaryService.getBenchmark).not.toHaveBeenCalled()
+    })
+
+    it('should ask for the benchmarks at once when one is selected', async () => {
+      localStorage.setItem(STORAGE_KEYS.SUMMARY_CHART_MODE, 'sp500')
+      setupQuery()
+
+      await flushPromises()
+
+      expect(portfolioSummaryService.getBenchmark).toHaveBeenCalledTimes(2)
     })
 
     it('should open the intraday chart series with the daily summary the range starts from', async () => {

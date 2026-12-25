@@ -1,9 +1,13 @@
-import { describe, it, expect } from 'vitest'
-import { mount } from '@vue/test-utils'
+import { afterEach, describe, it, expect, vi } from 'vitest'
+import { nextTick } from 'vue'
+import { mount, type VueWrapper } from '@vue/test-utils'
 import DataTable from './data-table.vue'
 import type { ColumnDefinition } from './data-table.vue'
+import { onNarrowScreen } from '../../tests/test-utils'
 
 describe('DataTable', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
   const mockItems = [
     { id: 1, name: 'Item 1', price: 100, category: { name: 'Electronics' } },
     { id: 2, name: 'Item 2', price: 200, category: { name: 'Books' } },
@@ -250,21 +254,32 @@ describe('DataTable', () => {
   })
 
   describe('slots', () => {
+    const actions = '<button class="btn-edit">Edit</button>'
+
     it('should render actions slot', () => {
       const wrapper = mount(DataTable, {
         props: {
           items: mockItems,
           columns: mockColumns,
         },
-        slots: {
-          actions: '<button class="btn-edit">Edit</button>',
-        },
+        slots: { actions },
       })
 
       expect(wrapper.find('thead th:last-child').text()).toBe('Actions')
       expect(wrapper.findAll('.desktop-table-wrapper .btn-edit')).toHaveLength(3)
+    })
+
+    it('should render actions slot in the mobile cards', () => {
+      onNarrowScreen()
+      const wrapper = mount(DataTable, {
+        props: { items: mockItems, columns: mockColumns },
+        slots: { actions },
+      })
+
       expect(wrapper.findAll('.mobile-cards-wrapper .btn-edit')).toHaveLength(3)
     })
+
+    const customName = '<span class="custom-name">Custom: {{ item.name }}</span>'
 
     it('should render custom cell slot', () => {
       const wrapper = mount(DataTable, {
@@ -272,17 +287,24 @@ describe('DataTable', () => {
           items: mockItems,
           columns: mockColumns,
         },
-        slots: {
-          'cell-name': '<span class="custom-name">Custom: {{ item.name }}</span>',
-        },
+        slots: { 'cell-name': customName },
       })
 
-      const desktopCustomCells = wrapper.findAll('.desktop-table-wrapper .custom-name')
-      const mobileCustomCells = wrapper.findAll('.mobile-cards-wrapper .custom-name')
-      expect(desktopCustomCells).toHaveLength(3)
-      expect(mobileCustomCells).toHaveLength(3)
-      expect(desktopCustomCells[0].text()).toBe('Custom: Item 1')
-      expect(mobileCustomCells[0].text()).toBe('Custom: Item 1')
+      const cells = wrapper.findAll('.desktop-table-wrapper .custom-name')
+      expect(cells).toHaveLength(3)
+      expect(cells[0].text()).toBe('Custom: Item 1')
+    })
+
+    it('should render custom cell slot in the mobile cards', () => {
+      onNarrowScreen()
+      const wrapper = mount(DataTable, {
+        props: { items: mockItems, columns: mockColumns },
+        slots: { 'cell-name': customName },
+      })
+
+      const cells = wrapper.findAll('.mobile-cards-wrapper .custom-name')
+      expect(cells).toHaveLength(3)
+      expect(cells[0].text()).toBe('Custom: Item 1')
     })
 
     it('should pass correct props to cell slot', () => {
@@ -320,6 +342,42 @@ describe('DataTable', () => {
   })
 
   describe('responsive behavior', () => {
+    const layouts = (wrapper: VueWrapper) => ({
+      table: wrapper.find('.desktop-table-wrapper').exists(),
+      cards: wrapper.find('.mobile-cards-wrapper').exists(),
+    })
+
+    const mountRows = () =>
+      mount(DataTable, { props: { items: mockItems, columns: mockColumns } }) as VueWrapper
+
+    it('should build only the table on a wide screen', () => {
+      expect(layouts(mountRows())).toEqual({ table: true, cards: false })
+    })
+
+    it('should build only the cards on a narrow screen', () => {
+      onNarrowScreen()
+
+      expect(layouts(mountRows())).toEqual({ table: false, cards: true })
+    })
+
+    it('should build only the table on a phone held sideways', () => {
+      vi.stubGlobal('matchMedia', (query: string) =>
+        Object.assign(new EventTarget(), { matches: query.includes('(orientation: landscape)') })
+      )
+
+      expect(layouts(mountRows())).toEqual({ table: true, cards: false })
+    })
+
+    it('should swap the cards for the table once the screen gets wide', async () => {
+      const screen = onNarrowScreen()
+      const wrapper = mountRows()
+
+      screen.dispatchEvent(Object.assign(new Event('change'), { matches: true }))
+      await nextTick()
+
+      expect(layouts(wrapper)).toEqual({ table: true, cards: false })
+    })
+
     it('should add data-label attributes for mobile', () => {
       const wrapper = mount(DataTable, {
         props: {
@@ -336,6 +394,7 @@ describe('DataTable', () => {
     })
 
     it('should omit columns marked hideOnMobile from mobile cards', () => {
+      onNarrowScreen()
       const wrapper = mount(DataTable, {
         props: {
           items: mockItems.slice(0, 1),
@@ -351,6 +410,7 @@ describe('DataTable', () => {
     })
 
     it('should keep columns whose class merely mentions a hidden breakpoint', () => {
+      onNarrowScreen()
       const wrapper = mount(DataTable, {
         props: {
           items: mockItems.slice(0, 1),
@@ -363,6 +423,7 @@ describe('DataTable', () => {
     })
   })
   it('should list the mobile rows in one card when asked', () => {
+    onNarrowScreen()
     const wrapper = mount(DataTable, {
       props: { items: mockItems, columns: mockColumns, mobileList: true },
     })

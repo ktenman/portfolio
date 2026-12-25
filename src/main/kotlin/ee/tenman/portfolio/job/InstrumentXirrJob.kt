@@ -1,6 +1,6 @@
 package ee.tenman.portfolio.job
 
-import ee.tenman.portfolio.domain.DailyPrice
+import ee.tenman.portfolio.domain.DailyPricePoint
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.service.calculation.XirrCalculationService
 import ee.tenman.portfolio.service.calculation.xirr.CashFlow
@@ -90,7 +90,7 @@ class InstrumentXirrJob(
   private fun generateMonthlyCashFlows(
     startDate: LocalDate,
     endDate: LocalDate,
-    sortedPrices: List<DailyPrice>,
+    sortedPrices: List<DailyPricePoint>,
     instrument: Instrument,
   ): List<CashFlow> {
     val priceByDate = sortedPrices.associateBy { it.entryDate }
@@ -118,8 +118,8 @@ class InstrumentXirrJob(
 
   private fun findClosestPrice(
     targetDate: LocalDate,
-    priceByDate: Map<LocalDate, DailyPrice>,
-    sortedPrices: List<DailyPrice>,
+    priceByDate: Map<LocalDate, DailyPricePoint>,
+    sortedPrices: List<DailyPricePoint>,
   ): BigDecimal? =
     priceByDate[targetDate]?.closePrice
       ?: findPriceWithinOffset(targetDate, priceByDate)
@@ -127,7 +127,7 @@ class InstrumentXirrJob(
 
   private fun findPriceWithinOffset(
     targetDate: LocalDate,
-    priceByDate: Map<LocalDate, DailyPrice>,
+    priceByDate: Map<LocalDate, DailyPricePoint>,
   ): BigDecimal? =
     (1..MAX_PRICE_OFFSET_DAYS).firstNotNullOfOrNull { offset ->
       priceByDate[targetDate.plusDays(offset.toLong())]?.closePrice

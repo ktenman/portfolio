@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { httpClient } from './http-client'
+import { forgetSnapshot } from './query-snapshot'
+import { deferred } from '../tests/test-utils'
+
+vi.mock('./query-snapshot', () => ({ forgetSnapshot: vi.fn(async () => {}) }))
 
 describe('httpClient', () => {
   let fetchMock: ReturnType<typeof vi.fn>
@@ -139,6 +143,19 @@ describe('httpClient', () => {
       fetchMock.mockResolvedValue(jsonResponse({}, 401, 'Unauthorized'))
       await expect(httpClient.get('/test')).rejects.toThrow()
       expect(window.location.href).toBe('/login?redirect=%2Fradio%2Fcatch-up%3Fday%3D2026-10-21')
+    })
+
+    it('should delete the saved figures on a 401 before it leaves the page', async () => {
+      const deletion = deferred<void>()
+      vi.mocked(forgetSnapshot).mockReturnValueOnce(deletion.promise)
+      fetchMock.mockResolvedValue(jsonResponse({}, 401, 'Unauthorized'))
+      await expect(httpClient.get('/test')).rejects.toThrow()
+      const before = window.location.href
+
+      deletion.resolve()
+      await deletion.promise
+
+      expect([before, window.location.href.split('?')[0]]).toEqual(['', '/login'])
     })
 
     it('should throw ApiError with response data', async () => {

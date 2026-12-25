@@ -1,5 +1,6 @@
 import { ApiError } from '../models/api-error'
 import { ApiErrorResponse } from '../models/api-error-response'
+import { forgetSnapshot } from './query-snapshot'
 
 interface RequestConfig {
   params?: Record<string, unknown>
@@ -36,8 +37,10 @@ const parseBody = async (response: Response): Promise<unknown> => {
 
 const fail = (status: number, message: string, url: string, data?: ApiErrorResponse): never => {
   if (status === 401) {
-    window.location.href =
-      '/login?redirect=' + encodeURIComponent(window.location.pathname + window.location.search)
+    forgetSnapshot().then(() => {
+      window.location.href =
+        '/login?redirect=' + encodeURIComponent(window.location.pathname + window.location.search)
+    })
   }
   throw new ApiError(
     status,

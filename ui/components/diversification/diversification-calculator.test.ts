@@ -35,6 +35,10 @@ vi.mock('@tanstack/vue-query', () => ({
   })),
 }))
 
+vi.mock('../../composables/use-transaction-platforms', () => ({
+  useTransactionPlatforms: () => ({ availablePlatforms: ref([]), isPending: ref(false) }),
+}))
+
 vi.mock('../../services/api', () => ({
   diversificationService: {
     getAvailableEtfs: vi.fn(),

@@ -30,7 +30,10 @@ class CacheInvalidationService(
 
   fun evictAllRelatedCaches() {
     evictLivePriceCaches()
-    afterCommit { evict(PLATFORM_SUMMARY_CACHE, Cache::clear) }
+    afterCommit {
+      evict(PLATFORM_SUMMARY_CACHE, Cache::clear)
+      evict(ONE_DAY_CACHE) { it.evict(PLATFORMS_KEY) }
+    }
   }
 
   fun evictLivePriceCaches() =
@@ -71,5 +74,6 @@ class CacheInvalidationService(
 
   companion object {
     private const val XIRR_KEY = "xirr-v3"
+    private const val PLATFORMS_KEY = "platforms"
   }
 }

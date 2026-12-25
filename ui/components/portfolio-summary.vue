@@ -38,6 +38,10 @@
     </AlertMessage>
 
     <template v-else>
+      <AlertMessage v-if="error" variant="danger" class="mt-4">
+        {{ error }}
+      </AlertMessage>
+
       <AlertMessage
         v-if="showRecalculationMessage"
         variant="info"
@@ -68,7 +72,7 @@
         </div>
       </header>
 
-      <div class="chart-frame md:w-[80.8%]">
+      <div class="relative max-md:min-h-48 md:aspect-[2.05] md:w-[80.8%]">
         <portfolio-chart
           :key="chartKey"
           v-model:period="chartPeriod"
@@ -90,7 +94,12 @@
         data-testid="chart-controls"
       >
         <chart-range-filter :selected="selectedRange" :zoom-label="zoomLabel" @select="pickRange" />
-        <chart-mode-toggle :selected="selectedBenchmarks" @select="selectBenchmark" />
+        <chart-mode-toggle
+          :selected="selectedBenchmarks"
+          @select="selectBenchmark"
+          @pointerenter="loadBenchmarks"
+          @focusin="loadBenchmarks"
+        />
       </div>
 
       <segmented-switch
@@ -139,7 +148,6 @@
 <script lang="ts" setup>
 import { defineAsyncComponent, computed, h, ref, watch } from 'vue'
 import { useInfiniteScroll, useLocalStorage, useWindowSize } from '@vueuse/core'
-import { useQuery } from '@tanstack/vue-query'
 import { usePortfolioSummaryQuery } from '../composables/use-portfolio-summary-query'
 import {
   usePortfolioChart,
@@ -150,10 +158,10 @@ import {
 } from '../composables/use-portfolio-chart'
 import { useConfirm } from '../composables/use-confirm'
 import { usePlatformFilter } from '../composables/use-platform-filter'
+import { useTransactionPlatforms } from '../composables/use-transaction-platforms'
 import { SettingName } from '../models/generated/domain-models'
 import { useChartRange } from '../composables/use-time-range'
 import { useChartPeriod } from '../composables/use-chart-period'
-import { useAuthState } from '../composables/use-auth-state'
 import { formatDateToString } from '../composables/use-quick-dates'
 import { useNumberTransition } from '../composables/use-number-transition'
 import {
@@ -178,14 +186,14 @@ import LoadingVeil from './shared/loading-veil.vue'
 import PlatformFilter from './shared/platform-filter.vue'
 import FilterToggle from './shared/filter-toggle.vue'
 import AlertMessage from './shared/alert-message.vue'
-import { transactionsService } from '../services/api'
 import { STORAGE_KEYS } from '../constants'
-import { REFETCH_INTERVALS } from '../constants/api'
 import { formatCurrencyWithSymbol, formatDate, splitCents } from '../utils/formatters'
 
+const loadChart = () => import('./portfolio/portfolio-chart.vue')
+
 const PortfolioChart = defineAsyncComponent({
-  loader: () => import('./portfolio/portfolio-chart.vue'),
-  loadingComponent: () => h(LoadingSpinner, { class: 'min-h-48' }),
+  loader: loadChart,
+  loadingComponent: () => h(LoadingSpinner, { class: 'h-full min-h-48' }),
   errorComponent: () =>
     h(
       AlertMessage,
@@ -194,23 +202,16 @@ const PortfolioChart = defineAsyncComponent({
     ),
 })
 
+loadChart().catch(() => undefined)
+
 type ViewState = 'LOADING' | 'ERROR' | 'EMPTY' | 'SUCCESS'
 
-const { isAuthenticated } = useAuthState()
-
-const { data: platformsData } = useQuery({
-  queryKey: ['transaction-platforms'],
-  queryFn: () => transactionsService.getPlatforms(),
-  enabled: isAuthenticated,
-  refetchInterval: REFETCH_INTERVALS.PLATFORMS,
-})
-
-const availablePlatforms = computed(() => platformsData.value ?? [])
-
-const { selectedPlatforms, togglePlatform, toggleAllPlatforms } = usePlatformFilter(
-  SettingName.SUMMARY_PLATFORMS,
-  availablePlatforms
-)
+const {
+  options: availablePlatforms,
+  selectedPlatforms,
+  togglePlatform,
+  toggleAllPlatforms,
+} = usePlatformFilter(SettingName.SUMMARY_PLATFORMS, useTransactionPlatforms().availablePlatforms)
 
 const filtersOpen = useLocalStorage(STORAGE_KEYS.SUMMARY_FILTERS_OPEN, true)
 
@@ -230,6 +231,7 @@ const {
   loadCalendarHistory,
   reversedSummaries,
   isLoading,
+  isLoadingError,
   isRecalculating,
   isFetching,
   isRangeLoading,
@@ -244,6 +246,7 @@ const {
   recalculate,
   fetchSummaries,
   hasMoreData,
+  loadBenchmarks,
 } = usePortfolioSummaryQuery(selectedPlatforms, selectedRange, isFullHistory)
 
 const {
@@ -294,7 +297,7 @@ const chartKey = computed(() =>
 
 const viewState = computed<ViewState>(() => {
   if (isLoading.value) return 'LOADING'
-  if (error.value) return 'ERROR'
+  if (isLoadingError.value) return 'ERROR'
   if (!summaries.value || summaries.value.length === 0) return 'EMPTY'
   return 'SUCCESS'
 })
@@ -338,7 +341,11 @@ useInfiniteScroll(
     if (isFetching.value) return
     await fetchSummaries()
   },
-  { distance: 100, canLoadMore: () => !isFullHistory.value && !!hasMoreData?.value }
+  {
+    distance: 100,
+    canLoadMore: () =>
+      viewState.value === 'SUCCESS' && !error.value && !isFullHistory.value && !!hasMoreData?.value,
+  }
 )
 
 const handleRecalculate = async () => {
@@ -358,11 +365,6 @@ const handleRecalculate = async () => {
 </script>
 
 <style scoped>
-.chart-frame {
-  position: relative;
-  min-height: 12rem;
-}
-
 .portfolio-headline {
   margin-bottom: 1.5rem;
 }

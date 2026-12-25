@@ -31,10 +31,6 @@ vi.mock('../../services/api', () => ({
   },
 }))
 vi.mock('../../composables/use-toast', () => ({ useToast: () => ({ success, error: vi.fn() }) }))
-vi.mock('../../composables/use-auth-state', async () => {
-  const { ref } = await import('vue')
-  return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
-})
 
 enableAutoUnmount(afterEach)
 

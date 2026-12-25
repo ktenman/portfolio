@@ -12,10 +12,6 @@ vi.mock('../../services/api', () => ({
     stillUrl: (key: string, width: number) => `/still/${key}?width=${width}`,
   },
 }))
-vi.mock('../../composables/use-auth-state', async () => {
-  const { ref } = await import('vue')
-  return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
-})
 
 enableAutoUnmount(afterEach)
 

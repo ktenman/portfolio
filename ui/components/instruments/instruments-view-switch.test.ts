@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { ref } from 'vue'
 import { flushPromises, VueWrapper } from '@vue/test-utils'
-import { instrumentsService } from '../../services/api'
+import { instrumentsService, transactionsService } from '../../services/api'
 import { createInstrumentDto } from '../../tests/fixtures'
 import {
   mountAndSettle,
@@ -10,13 +9,6 @@ import {
 } from './instruments-view-fixture'
 
 vi.mock('../../services/api')
-vi.mock('../../composables/use-auth-state', () => ({
-  useAuthState: () => ({
-    isAuthenticated: ref(true),
-    isAuthChecking: ref(false),
-    checkAuth: vi.fn().mockResolvedValue(true),
-  }),
-}))
 vi.mock('../../composables/use-toast', () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn() }),
 }))
@@ -84,6 +76,15 @@ describe('InstrumentsView views', () => {
     await showHeatmap(wrapper)
 
     expect(vi.mocked(instrumentsService.getAll).mock.calls.length).toBe(calls)
+  })
+
+  it('shows the platform buttons of the last visit until the platforms load', async () => {
+    localStorage.setItem('portfolio_selected_platforms_available', '["LHV","TREZOR"]')
+    vi.mocked(transactionsService.getPlatforms).mockReturnValue(new Promise(() => {}))
+
+    const { wrapper } = await mountAndSettle()
+
+    expect(wrapper.findAll('.platform-buttons .platform-btn.active')).toHaveLength(2)
   })
 
   it('hides Active only in the heatmap without changing it', async () => {

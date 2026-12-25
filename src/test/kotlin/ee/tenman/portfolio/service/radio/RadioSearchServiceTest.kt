@@ -1,5 +1,6 @@
 package ee.tenman.portfolio.service.radio
 
+import ch.tutteli.atrium.api.fluent.en_GB.notToThrow
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.domain.Station
@@ -9,6 +10,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.nio.file.attribute.PosixFilePermissions
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
 
@@ -143,14 +146,29 @@ class RadioSearchServiceTest {
     expect(said("valimised")).toEqual(listOf("2026-10-17-1200-keskpaevatund Valimised tulevad"))
   }
 
+  private fun warmed() {
+    service.warm()
+    Thread
+      .getAllStackTraces()
+      .keys
+      .filter { it.name == "radio-search" }
+      .forEach { it.join(5_000) }
+  }
+
   @Test
   fun `should index the recordings before the first search`() {
     val directory = recording("2026-10-17-1200-keskpaevatund", 12.0 to "Valimised tulevad")
     val written = Files.getLastModifiedTime(directory.resolve(TRANSCRIPT_FILE))
-    service.warm()
+    warmed()
     Files.writeString(directory.resolve(TRANSCRIPT_FILE), "{")
     Files.setLastModifiedTime(directory.resolve(TRANSCRIPT_FILE), written)
     expect(said("valimised")).toEqual(listOf("2026-10-17-1200-keskpaevatund Valimised tulevad"))
+  }
+
+  @Test
+  fun `should not wait for the index to be built when warmed`() {
+    recording("2026-10-17-1200-keskpaevatund", 12.0 to "Valimised tulevad")
+    expect { synchronized(service) { CompletableFuture.runAsync(service::warm).get(5, TimeUnit.SECONDS) } }.notToThrow()
   }
 
   @Test

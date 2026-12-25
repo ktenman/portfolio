@@ -36,15 +36,26 @@ interface PortfolioIntradaySummaryRepository : JpaRepository<PortfolioIntradaySu
 
   @Query(
     """
-    SELECT DISTINCT ON (bucket) s.*, date_bin(:bucketSeconds * INTERVAL '1 second', s.captured_at, TIMESTAMPTZ 'epoch') AS bucket
-    FROM portfolio_intraday_summary s
-    WHERE s.captured_at >= :from AND s.platform_key = :platformKey
-    ORDER BY bucket, s.captured_at DESC
+    SELECT s.*
+    FROM generate_series(
+      date_bin(:bucketSeconds * INTERVAL '1 second', :from, TIMESTAMPTZ 'epoch'), :until, :bucketSeconds * INTERVAL '1 second'
+    ) AS b(start)
+    JOIN LATERAL (
+      SELECT *
+      FROM portfolio_intraday_summary
+      WHERE platform_key = :platformKey
+        AND captured_at >= greatest(b.start, :from)
+        AND captured_at < b.start + :bucketSeconds * INTERVAL '1 second'
+      ORDER BY captured_at DESC
+      LIMIT 1
+    ) s ON true
+    ORDER BY s.captured_at
     """,
     nativeQuery = true,
   )
   fun findBucketed(
     from: Instant,
+    until: Instant,
     bucketSeconds: Long,
     platformKey: String,
   ): List<PortfolioIntradaySummary>

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { ref } from 'vue'
 import { flushPromises } from '@vue/test-utils'
 import TransactionsView from './transactions-view.vue'
 import { Platform, SettingName } from '../../models/generated/domain-models'
@@ -8,9 +7,6 @@ import { createTransactionDto } from '../../tests/fixtures'
 import { renderWithProviders } from '../../tests/test-utils'
 
 vi.mock('../../services/api')
-vi.mock('../../composables/use-auth-state', () => ({
-  useAuthState: () => ({ isAuthenticated: ref(true) }),
-}))
 
 const open = async () => {
   const wrapper = renderWithProviders(TransactionsView)
@@ -22,6 +18,7 @@ describe('transactions-view', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    vi.mocked(transactionsService.getPlatforms).mockResolvedValue(['LHV', 'TREZOR'])
     vi.mocked(transactionsService.getAll).mockResolvedValue({
       transactions: [
         createTransactionDto({ id: 1, platform: Platform.LHV }),
@@ -55,6 +52,26 @@ describe('transactions-view', () => {
     await flushPromises()
 
     expect(vi.mocked(transactionsService.getAll).mock.lastCall?.[0]).toEqual(['TREZOR'])
+  })
+
+  it('should ask only for the filtered transactions when a filter is stored', async () => {
+    localStorage.setItem('portfolio_selected_transaction_platforms', '["TREZOR"]')
+    localStorage.setItem('portfolio_selected_transaction_platforms_available', '["LHV","TREZOR"]')
+
+    await open()
+
+    expect(
+      vi.mocked(transactionsService.getAll).mock.calls.map(([platforms]) => platforms)
+    ).toEqual([['TREZOR']])
+  })
+
+  it('should show the platform buttons of the last visit until the platforms load', async () => {
+    localStorage.setItem('portfolio_selected_transaction_platforms_available', '["LHV","TREZOR"]')
+    vi.mocked(transactionsService.getPlatforms).mockReturnValue(new Promise(() => {}))
+
+    const wrapper = await open()
+
+    expect(wrapper.findAll('.platform-buttons .platform-btn.active')).toHaveLength(2)
   })
 
   it('should filter by an Until date typed by hand', async () => {

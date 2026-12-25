@@ -9,7 +9,9 @@ import java.math.BigDecimal
 import java.time.Instant
 
 @Repository
-interface PriceSnapshotRepository : JpaRepository<PriceSnapshot, Long> {
+interface PriceSnapshotRepository :
+  JpaRepository<PriceSnapshot, Long>,
+  PriceSnapshotQueries {
   @Modifying
   @Query(
     """
@@ -47,19 +49,6 @@ interface PriceSnapshotRepository : JpaRepository<PriceSnapshot, Long> {
     instrumentId: Long,
     providerName: String,
   ): Boolean
-
-  @Query(
-    """
-    SELECT ps FROM PriceSnapshot ps
-    WHERE ps.instrument.id IN :instrumentIds
-      AND ps.snapshotHour BETWEEN :earliestHour AND :latestHour
-    """,
-  )
-  fun findAllBetween(
-    instrumentIds: Collection<Long>,
-    earliestHour: Instant,
-    latestHour: Instant,
-  ): List<PriceSnapshot>
 
   @Modifying(clearAutomatically = true)
   @Query(

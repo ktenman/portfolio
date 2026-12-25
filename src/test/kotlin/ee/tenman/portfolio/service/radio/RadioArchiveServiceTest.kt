@@ -2,6 +2,7 @@ package ee.tenman.portfolio.service.radio
 
 import ch.tutteli.atrium.api.fluent.en_GB.toContain
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
+import ch.tutteli.atrium.api.fluent.en_GB.toHaveSize
 import ch.tutteli.atrium.api.fluent.en_GB.toThrow
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.configuration.JsonMapperFactory
@@ -822,48 +823,57 @@ class RadioArchiveServiceTest {
   @Test
   fun `should take a recording still on air as recording`() {
     recording("2026-10-19-1055-kuku", RecordingState.RECORDING)
-    expect(
-      service
-      .recordings()
-      .single()
-      .take(1792231500)
-      .recording,
-        ).toEqual(true)
+    expect(service.takes(1792231500).single().recording).toEqual(true)
   }
 
   @Test
   fun `should end a take still being recorded at now`() {
     recording("2026-10-19-1055-kuku", RecordingState.RECORDING)
-    expect(
-      service
-      .recordings()
-      .single()
-      .take(1792231500)
-      .end,
-        ).toEqual(1792231500)
+    expect(service.takes(1792231500).single().end).toEqual(1792231500)
   }
 
   @Test
   fun `should keep the full length of a finished take`() {
     recording("2026-10-17")
-    expect(
-      service
-      .recordings()
-      .single()
-      .take(1792231500)
-      .end,
-        ).toEqual(1792235100)
+    expect(service.takes(1792231500).single().end).toEqual(1792235100)
   }
 
   @Test
   fun `should keep the slot of a capture in its take`() {
     recording("2026-10-18-1200-keskpaevatund", slot = Slot(1792230930, 1792235070))
-    expect(
-      service
-      .recordings()
-      .single()
-      .take(1792231500)
-      .slot,
-        ).toEqual(Slot(1792230930, 1792235070))
+    expect(service.takes(1792231500).single().slot).toEqual(Slot(1792230930, 1792235070))
+  }
+
+  @Test
+  fun `should take the recordings from the newest name to the oldest`() {
+    recording("2026-10-17", programmes = shared)
+    recording("2026-10-24")
+    expect(service.takes(1792231500).map { it.name to it.programme })
+      .toEqual(listOf("2026-10-24" to PROGRAMME, "2026-10-17" to "$PROGRAMME, Tarkade klubi"))
+  }
+
+  @Test
+  fun `should take a recording whose edit list is broken`() {
+    Files.writeString(recording("2026-10-17").resolve(EDIT_LIST_FILE), "{\"keep\":")
+    expect(service.takes(1792231500)).toHaveSize(1)
+  }
+
+  @Test
+  fun `should take the other recordings when one has a broken status`() {
+    Files.writeString(recording("2026-10-17").resolve(STATUS_FILE), "{")
+    recording("2026-10-24")
+    expect(service.takes(1792231500).map { it.name }).toEqual(listOf("2026-10-24"))
+  }
+
+  @Test
+  fun `should give the format of a named recording from its probe`() {
+    Files.writeString(recording("2026-10-17").resolve("raw.probe.json"), """{"streams":[{"codec_name":"mp3","bit_rate":"256000"}]}""")
+    expect(service.format("2026-10-17")).toEqual(AudioFormat("mp3", 256_000))
+  }
+
+  @Test
+  fun `should give no format for a recording with a broken probe`() {
+    Files.writeString(recording("2026-10-17").resolve("raw.probe.json"), "{")
+    expect(service.format("2026-10-17")).toEqual(null)
   }
 }

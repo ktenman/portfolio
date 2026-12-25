@@ -3,6 +3,7 @@ import {
   type AiringChoice,
   type AllocationDto,
   type AnnualWindowsDto,
+  type BenchmarkHoldingDto,
   BenchmarkIndex,
   type BenchmarkPointDto,
   type CalculationResult,
@@ -187,7 +188,7 @@ export const etfBreakdownService = {
     }),
 
   getBenchmark: (symbol: string) =>
-    httpClient.get<EtfHoldingBreakdownDto[]>(`${API_ENDPOINTS.ETF_BREAKDOWN}/benchmark`, {
+    httpClient.get<BenchmarkHoldingDto[]>(`${API_ENDPOINTS.ETF_BREAKDOWN}/benchmark`, {
       params: { symbol },
     }),
 }

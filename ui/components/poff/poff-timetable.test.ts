@@ -12,10 +12,6 @@ vi.mock('../../services/api', () => ({
   poffService: { catalogue: vi.fn() },
   preferencesService: { saveSetting: vi.fn() },
 }))
-vi.mock('../../composables/use-auth-state', async () => {
-  const { ref } = await import('vue')
-  return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
-})
 
 enableAutoUnmount(afterEach)
 

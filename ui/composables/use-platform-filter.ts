@@ -63,5 +63,5 @@ export function usePlatformFilter(name: SettingName, availablePlatforms: Ref<str
 
   const activePlatforms = computed(() => getFilterParam(selectedPlatforms.value, options.value))
 
-  return { selectedPlatforms, activePlatforms, togglePlatform, toggleAllPlatforms }
+  return { options, selectedPlatforms, activePlatforms, togglePlatform, toggleAllPlatforms }
 }

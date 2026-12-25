@@ -4,6 +4,7 @@ import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.INTRADAY_R
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.domain.MinutePricePoint
 import ee.tenman.portfolio.domain.Platform
+import ee.tenman.portfolio.domain.PortfolioDailySummary
 import ee.tenman.portfolio.domain.PortfolioTransaction
 import ee.tenman.portfolio.dto.IntradaySummaryPointDto
 import ee.tenman.portfolio.model.metrics.PreparedDay
@@ -97,12 +98,14 @@ class IntradaySummaryReplayService(
     lookup: PriceLookup,
   ): List<IntradaySummaryPointDto> {
     val latest = HashMap<Long, BigDecimal>()
+    var summary: PortfolioDailySummary? = null
     return times.mapNotNull { time ->
-      changes[time]?.forEach { latest[it.instrumentId] = it.price }
+      val moved = changes[time].orEmpty().filter { latest.put(it.instrumentId, it.price) != it.price }
       val date = time.atZone(clock.zone).toLocalDate()
-      latest.takeIf { it.isNotEmpty() }?.let {
-        dailySummaryCalculator.calculateFromPrepared(days.getValue(date), lookup.pinnedAt(date, it)).toIntradayPointDto(time)
+      if (latest.isNotEmpty() && (moved.isNotEmpty() || summary?.entryDate != date)) {
+        summary = dailySummaryCalculator.calculateFromPrepared(days.getValue(date), lookup.pinnedAt(date, latest))
       }
+      summary?.toIntradayPointDto(time)
     }
   }
 }

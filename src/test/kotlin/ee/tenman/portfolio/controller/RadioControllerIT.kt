@@ -125,6 +125,18 @@ class RadioControllerIT {
   }
 
   @Test
+  fun `should give the format of the last finished recording while another is on air`() {
+    Files.writeString(directory.resolve("raw.probe.json"), """{"streams":[{"codec_name":"mp3","bit_rate":"256000"}]}""")
+    val running = Files.createDirectories(radioProperties.recordings.resolve("2026-10-18"))
+    val status = RecordingStatus(RecordingState.RECORDING, 1792317300.0, 60.0, listOf(RecordingPart("raw.aac", 0.0)))
+    Files.writeString(running.resolve("status.json"), JsonMapperFactory.instance.writeValueAsString(status))
+    Files.writeString(running.resolve("raw.probe.json"), """{"streams":[{"codec_name":"aac","bit_rate":"130000"}]}""")
+    mockMvc
+      .perform(mvcGet("/api/radio/station"))
+      .andExpect(jsonPath("$[0].format.bitRate").value(256_000))
+  }
+
+  @Test
   fun `should list one entry per station`() {
     mockMvc
       .perform(mvcGet("/api/radio/station"))

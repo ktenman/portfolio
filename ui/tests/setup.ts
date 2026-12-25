@@ -21,7 +21,7 @@ config.global.stubs = {
 }
 
 window.matchMedia = vi.fn().mockImplementation(query => ({
-  matches: false,
+  matches: query.includes('min-width: 48rem'),
   media: query,
   onchange: null,
   addListener: vi.fn(),

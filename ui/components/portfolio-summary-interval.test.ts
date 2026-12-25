@@ -1,5 +1,4 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { ref } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import PortfolioSummary from './portfolio-summary.vue'
@@ -18,13 +17,6 @@ const scroll = vi.hoisted(() => ({
 }))
 
 vi.mock('../services/api')
-vi.mock('../composables/use-auth-state', () => ({
-  useAuthState: () => ({
-    isAuthenticated: ref(true),
-    isAuthChecking: ref(false),
-    checkAuth: vi.fn().mockResolvedValue(true),
-  }),
-}))
 vi.mock('../composables/use-confirm', () => ({ useConfirm: () => ({ confirm: vi.fn() }) }))
 vi.mock('./portfolio/portfolio-chart.vue', () => ({
   __esModule: true,
@@ -330,6 +322,33 @@ describe('PortfolioSummary interval', () => {
     await showMonthly(wrapper)
 
     expect([daily, wrapper.findAll('[aria-busy="true"] > [inert]').length]).toEqual([0, 2])
+  })
+
+  it('asks for no other daily page while the placeholder is shown', async () => {
+    const current = deferred<PortfolioSummaryDto>()
+    vi.mocked(portfolioSummaryService.getHistorical).mockResolvedValue(historicalPage(3))
+    vi.mocked(portfolioSummaryService.getCurrent).mockReturnValue(current.promise)
+    mountPage()
+    await settle()
+    const early = scroll.canLoadMore()
+
+    current.resolve(TODAY_SUMMARY)
+    await settle()
+
+    expect([early, scroll.canLoadMore()]).toEqual([false, true])
+  })
+
+  it('asks for no other daily page after one has failed', async () => {
+    vi.mocked(portfolioSummaryService.getHistorical)
+      .mockResolvedValueOnce(historicalPage(3))
+      .mockRejectedValue(new Error('down'))
+    const wrapper = mountPage()
+    await settle()
+
+    scroll.load()
+    await settle()
+
+    expect([has(wrapper, '.portfolio-headline'), scroll.canLoadMore()]).toEqual([true, false])
   })
 
   it('stops daily paging as soon as Monthly is pressed', async () => {

@@ -19,7 +19,8 @@
     <template v-else>
       <!-- Mobile Card View -->
       <div
-        class="mobile-cards-wrapper block md:hidden"
+        v-if="!isWide"
+        class="mobile-cards-wrapper"
         :class="{
           'divide-y divide-hairline overflow-hidden rounded-container border border-hairline bg-surface shadow-card':
             mobileList,
@@ -77,7 +78,7 @@
       </div>
 
       <!-- Desktop Table View -->
-      <div class="desktop-table-wrapper relative hidden md:block table-responsive">
+      <div v-else class="desktop-table-wrapper relative table-responsive">
         <table class="table table-striped">
           <thead>
             <tr>
@@ -151,6 +152,7 @@
 
 <script setup lang="ts" generic="T extends Record<string, any>">
 import { computed } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import SkeletonLoader from './skeleton-loader.vue'
 import AlertMessage from './alert-message.vue'
 import type { SortState } from '../../composables/use-sortable-table'
@@ -189,6 +191,8 @@ const props = withDefaults(defineProps<Props>(), {
   keyField: 'id',
   sortable: false,
 })
+
+const isWide = useMediaQuery('(min-width: 48rem), (orientation: landscape)')
 
 const hasNoData = computed(() => !props.items || props.items.length === 0)
 
@@ -340,15 +344,5 @@ const handleSort = (column: ColumnDefinition) => {
 .sort-indicator.asc .sort-arrow-down,
 .sort-indicator.desc .sort-arrow-up {
   opacity: 0.3;
-}
-
-@media (orientation: landscape) and (max-width: 767px) {
-  .mobile-cards-wrapper {
-    display: none !important;
-  }
-
-  .desktop-table-wrapper {
-    display: block !important;
-  }
 }
 </style>

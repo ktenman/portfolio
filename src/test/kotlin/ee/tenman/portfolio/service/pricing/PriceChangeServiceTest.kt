@@ -6,10 +6,10 @@ import ch.tutteli.atrium.api.fluent.en_GB.toEqualNumerically
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.domain.DailyPricePoint
 import ee.tenman.portfolio.domain.Instrument
-import ee.tenman.portfolio.domain.PriceSnapshot
-import ee.tenman.portfolio.domain.ProviderName
+import ee.tenman.portfolio.domain.MinutePricePoint
 import ee.tenman.portfolio.domain.TimeRange
 import ee.tenman.portfolio.model.PriceChange
+import ee.tenman.portfolio.repository.PriceSnapshotRepository
 import ee.tenman.portfolio.testing.fixture.TransactionFixtures.createInstrument
 import io.mockk.clearMocks
 import io.mockk.every
@@ -25,15 +25,17 @@ import java.time.ZoneOffset
 
 class PriceChangeServiceTest {
   private val dailyPriceService = mockk<DailyPriceService>()
-  private val priceSnapshotService = mockk<PriceSnapshotService>()
-  private val clock = Clock.fixed(Instant.parse("2024-01-15T10:00:00Z"), ZoneOffset.UTC)
-  private val priceChangeService = PriceChangeService(dailyPriceService, priceSnapshotService, clock)
+  private val priceSnapshotRepository = mockk<PriceSnapshotRepository>()
+  private val now = Instant.parse("2024-01-15T10:00:00Z")
+  private val dayAgo = Instant.parse("2024-01-14T10:00:00Z")
+  private val clock = Clock.fixed(now, ZoneOffset.UTC)
+  private val priceChangeService = PriceChangeService(dailyPriceService, priceSnapshotRepository, clock)
   private lateinit var testInstrument: Instrument
   private val testDate = LocalDate.of(2024, 1, 15)
 
   @BeforeEach
   fun setUp() {
-    clearMocks(dailyPriceService, priceSnapshotService)
+    clearMocks(dailyPriceService, priceSnapshotRepository)
     testInstrument = createInstrument()
   }
 
@@ -50,8 +52,8 @@ class PriceChangeServiceTest {
   @Test
   fun `should measure one day from snapshots when both are fresh`() {
     stubSnapshots(
-      createSnapshot(BigDecimal("110.00"), Instant.parse("2024-01-15T09:00:00Z")),
-      createSnapshot(BigDecimal("100.00"), Instant.parse("2024-01-14T09:00:00Z")),
+      MinutePricePoint(1L, now, BigDecimal("110.00")),
+      MinutePricePoint(1L, dayAgo, BigDecimal("100.00")),
     )
     val result = priceChanges(TimeRange.ONE_DAY)[testInstrument.id]
     expect(result).notToEqualNull()
@@ -61,33 +63,8 @@ class PriceChangeServiceTest {
   }
 
   @Test
-  fun `should take the latest snapshot within six hours of each end`() {
-    stubSnapshots(
-      createSnapshot(BigDecimal("105.00"), Instant.parse("2024-01-15T05:00:00Z")),
-      createSnapshot(BigDecimal("120.00"), Instant.parse("2024-01-15T10:00:00Z")),
-      createSnapshot(BigDecimal("90.00"), Instant.parse("2024-01-14T04:00:00Z")),
-      createSnapshot(BigDecimal("100.00"), Instant.parse("2024-01-14T10:00:00Z")),
-    )
-    val result = priceChanges(TimeRange.ONE_DAY)[testInstrument.id]
-    expect(result).notToEqualNull()
-    expect(result!!.changeAmount).toEqualNumerically(BigDecimal("20.00"))
-  }
-
-  @Test
-  fun `should fall back to daily prices when the current snapshot is stale`() {
-    stubSnapshots(
-      createSnapshot(BigDecimal("130.00"), Instant.parse("2024-01-15T03:00:00Z")),
-      createSnapshot(BigDecimal("100.00"), Instant.parse("2024-01-14T09:00:00Z")),
-    )
-    stubPreviousPrice(BigDecimal("100.00"), testDate.minusDays(1))
-    val result = priceChanges(TimeRange.ONE_DAY, BigDecimal("110.00"))[testInstrument.id]
-    expect(result).notToEqualNull()
-    expect(result!!.changeAmount).toEqualNumerically(BigDecimal("10.00"))
-  }
-
-  @Test
   fun `should fall back to daily prices when the previous snapshot is missing`() {
-    stubSnapshots(createSnapshot(BigDecimal("130.00"), Instant.parse("2024-01-15T09:00:00Z")))
+    stubSnapshots(MinutePricePoint(1L, now, BigDecimal("130.00")))
     stubPreviousPrice(BigDecimal("100.00"), testDate.minusDays(1))
     val result = priceChanges(TimeRange.ONE_DAY, BigDecimal("110.00"))[testInstrument.id]
     expect(result).notToEqualNull()
@@ -95,11 +72,8 @@ class PriceChangeServiceTest {
   }
 
   @Test
-  fun `should ignore snapshots from another provider`() {
-    stubSnapshots(
-      createSnapshot(BigDecimal("130.00"), Instant.parse("2024-01-15T09:00:00Z"), ProviderName.BINANCE),
-      createSnapshot(BigDecimal("100.00"), Instant.parse("2024-01-14T09:00:00Z"), ProviderName.BINANCE),
-    )
+  fun `should fall back to daily prices when the current snapshot is missing`() {
+    stubSnapshots(MinutePricePoint(1L, dayAgo, BigDecimal("100.00")))
     stubPreviousPrice(BigDecimal("100.00"), testDate.minusDays(1))
     val result = priceChanges(TimeRange.ONE_DAY, BigDecimal("110.00"))[testInstrument.id]
     expect(result).notToEqualNull()
@@ -110,11 +84,11 @@ class PriceChangeServiceTest {
   fun `should read daily prices only for instruments without fresh snapshots`() {
     val other = createInstrument(symbol = "ÄRI", id = 2L)
     every {
-      priceSnapshotService.findAllBetween(listOf(1L, 2L), Instant.parse("2024-01-14T04:00:00Z"), Instant.parse("2024-01-15T10:00:00Z"))
+      priceSnapshotRepository.findFreshPricesAt(listOf(1L, 2L), listOf(now, dayAgo))
     } returns
       listOf(
-        createSnapshot(BigDecimal("110.00"), Instant.parse("2024-01-15T09:00:00Z")),
-        createSnapshot(BigDecimal("100.00"), Instant.parse("2024-01-14T09:00:00Z")),
+        MinutePricePoint(1L, now, BigDecimal("110.00")),
+        MinutePricePoint(1L, dayAgo, BigDecimal("100.00")),
       )
     every {
       dailyPriceService.findLatestPrices(listOf(other), testDate.minusDays(1), testDate.minusDays(6))
@@ -131,7 +105,7 @@ class PriceChangeServiceTest {
     expect(result).notToEqualNull()
     expect(result!!.changeAmount).toEqualNumerically(BigDecimal("20.00"))
     expect(result.changePercent).toEqual(20.0)
-    verify(exactly = 0) { priceSnapshotService.findAllBetween(any(), any(), any()) }
+    verify(exactly = 0) { priceSnapshotRepository.findFreshPricesAt(any(), any()) }
   }
 
   @Test
@@ -194,10 +168,8 @@ class PriceChangeServiceTest {
     expect(result.changePercent).toEqual(0.0)
   }
 
-  private fun stubSnapshots(vararg snapshots: PriceSnapshot) {
-    every {
-      priceSnapshotService.findAllBetween(listOf(1L), Instant.parse("2024-01-14T04:00:00Z"), Instant.parse("2024-01-15T10:00:00Z"))
-    } returns snapshots.toList()
+  private fun stubSnapshots(vararg snapshots: MinutePricePoint) {
+    every { priceSnapshotRepository.findFreshPricesAt(listOf(1L), listOf(now, dayAgo)) } returns snapshots.toList()
   }
 
   private fun priceChanges(
@@ -216,16 +188,4 @@ class PriceChangeServiceTest {
   }
 
   private fun prices(price: BigDecimal?): Map<Long, BigDecimal> = if (price == null) emptyMap() else mapOf(testInstrument.id to price)
-
-  private fun createSnapshot(
-    price: BigDecimal,
-    hour: Instant,
-    providerName: ProviderName = ProviderName.FT,
-  ): PriceSnapshot =
-    PriceSnapshot(
-      instrument = testInstrument,
-      providerName = providerName,
-      snapshotHour = hour,
-      price = price,
-    )
 }

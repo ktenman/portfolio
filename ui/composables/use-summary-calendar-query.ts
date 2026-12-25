@@ -1,5 +1,5 @@
 import { computed, ref, watch, watchEffect, type Ref } from 'vue'
-import { useQuery } from '@tanstack/vue-query'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { portfolioSummaryService } from '../services/api'
 import {
   mergeHistoricalWithCurrent,
@@ -7,14 +7,13 @@ import {
   sortSummariesByDateAsc,
 } from '../services/summary-aggregator'
 import { CALENDAR_RANGE, lacksDayBeforeLatest } from '../services/daily-profit-calendar'
-import { REFETCH_INTERVALS } from '../constants'
+import { STALE_TIME, REFETCH_INTERVALS } from '../constants'
 import type { CalendarHistory } from './use-daily-profit-calendar'
 import { TimeRange, type PortfolioSummaryDto } from '../models/generated/domain-models'
 
 interface SummaryCalendarOptions {
   platformsKey: Readonly<Ref<string[]>>
   activePlatforms: Readonly<Ref<string[] | undefined>>
-  isAuthenticated: Readonly<Ref<boolean>>
   currentSummary: Readonly<Ref<PortfolioSummaryDto | undefined>>
   isFullHistory: Readonly<Ref<boolean>>
 }
@@ -22,7 +21,6 @@ interface SummaryCalendarOptions {
 export function useSummaryCalendarQuery({
   platformsKey,
   activePlatforms,
-  isAuthenticated,
   currentSummary,
   isFullHistory,
 }: SummaryCalendarOptions) {
@@ -38,7 +36,7 @@ export function useSummaryCalendarQuery({
     queryKey: ['portfolio-summary', 'daily-calendar', platformsKey],
     queryFn: () => portfolioSummaryService.getSeries(CALENDAR_RANGE, activePlatforms.value),
     refetchInterval: calendarRefetchInterval,
-    enabled: isAuthenticated,
+    staleTime: STALE_TIME,
     shallow: true,
   })
 
@@ -56,12 +54,15 @@ export function useSummaryCalendarQuery({
     mergeHistoricalWithCurrent(calendarSeries.value ?? [], currentSummary.value)
   )
 
-  const isHistoryRequested = ref(false)
+  const queryClient = useQueryClient()
+  const historyKey = ['portfolio-summary', 'daily-calendar-history', platformsKey]
+  const isHistoryOutdated = () => !!queryClient.getQueryState(historyKey)?.isInvalidated
+  const isHistoryRequested = ref(isHistoryOutdated())
 
   watch(
     platformsKey,
     () => {
-      isHistoryRequested.value = false
+      isHistoryRequested.value = isHistoryOutdated()
     },
     { flush: 'sync' }
   )
@@ -74,11 +75,9 @@ export function useSummaryCalendarQuery({
     isFetching: isFetchingHistory,
     refetch: refetchHistory,
   } = useQuery({
-    queryKey: ['portfolio-summary', 'daily-calendar-history', platformsKey],
+    queryKey: historyKey,
     queryFn: () => portfolioSummaryService.getSeries(TimeRange.MAX, activePlatforms.value),
-    enabled: computed(
-      () => isAuthenticated.value && (isHistoryRequested.value || isFullHistory.value)
-    ),
+    enabled: computed(() => isHistoryRequested.value || isFullHistory.value),
     staleTime: Infinity,
     retry: 1,
     refetchOnWindowFocus: false,
@@ -122,7 +121,7 @@ export function useSummaryCalendarQuery({
   watch(
     () => currentSummary.value?.date,
     (date, previousDate) => {
-      if (date && previousDate) refetchCalendar()
+      if (date && previousDate) refetchCalendar({ cancelRefetch: false })
     }
   )
 

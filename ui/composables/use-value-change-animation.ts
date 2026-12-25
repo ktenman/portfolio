@@ -3,18 +3,9 @@ import type { InstrumentDto } from '../models/generated/domain-models'
 
 type ChangeDirection = 'increase' | 'decrease' | null
 type FieldName =
-  | 'currentPrice'
-  | 'currentValue'
-  | 'profit'
-  | 'unrealizedProfit'
-  | 'priceChangeAmount'
-  | 'xirr'
+  'currentPrice' | 'currentValue' | 'profit' | 'unrealizedProfit' | 'priceChangeAmount' | 'xirr'
 type TotalsFieldName =
-  | 'totalValue'
-  | 'totalProfit'
-  | 'totalUnrealizedProfit'
-  | 'totalChangeAmount'
-  | 'totalXirr'
+  'totalValue' | 'totalProfit' | 'totalUnrealizedProfit' | 'totalChangeAmount' | 'totalXirr'
 
 interface ChangeState {
   [key: string]: {
@@ -34,9 +25,15 @@ interface TotalsValues {
 
 export function useValueChangeAnimation(instruments: Ref<InstrumentDto[]>) {
   const previousValues = ref<Map<number, Partial<Record<FieldName, number | null>>>>(new Map())
-  const changeState = ref<ChangeState>({})
+  const changeStates = ref<ChangeState[]>([])
   const previousTotals = ref<Partial<Record<TotalsFieldName, number>>>({})
-  const totalsChangeState = ref<TotalsChangeState>({})
+  const totalsChangeStates = ref<TotalsChangeState[]>([])
+
+  const show = <T extends object>(states: Ref<T[]>, state: T) => {
+    if (Object.keys(state).length === 0) return
+    states.value.unshift(state)
+    setTimeout(() => states.value.pop(), 3000)
+  }
 
   watch(
     instruments,
@@ -44,6 +41,8 @@ export function useValueChangeAnimation(instruments: Ref<InstrumentDto[]>) {
       if (!newInstruments || newInstruments.length === 0) {
         return
       }
+
+      const changeState: ChangeState = {}
 
       newInstruments.forEach(instrument => {
         if (!instrument.id) return
@@ -78,24 +77,11 @@ export function useValueChangeAnimation(instruments: Ref<InstrumentDto[]>) {
 
           if (oldValue !== newValue && Math.abs(newValue - oldValue) > threshold) {
             changes[field] = newValue > oldValue ? 'increase' : 'decrease'
-
-            setTimeout(() => {
-              const id = instrument.id
-              if (id && changeState.value[id]) {
-                delete changeState.value[id][field]
-                if (Object.keys(changeState.value[id]).length === 0) {
-                  delete changeState.value[id]
-                }
-              }
-            }, 3000)
           }
         })
 
         if (Object.keys(changes).length > 0) {
-          changeState.value[instrument.id] = {
-            ...changeState.value[instrument.id],
-            ...changes,
-          }
+          changeState[instrument.id] = changes
         }
 
         previousValues.value.set(instrument.id, {
@@ -107,16 +93,19 @@ export function useValueChangeAnimation(instruments: Ref<InstrumentDto[]>) {
           xirr: instrument.xirr ?? null,
         })
       })
+
+      show(changeStates, changeState)
     },
     { deep: true }
   )
 
   const getChangeClass = (instrumentId: number | null | undefined, field: FieldName): string => {
-    if (!instrumentId || !changeState.value[instrumentId]?.[field]) {
-      return ''
-    }
+    if (!instrumentId) return ''
 
-    const direction = changeState.value[instrumentId][field]
+    const state = changeStates.value.find(state => state[instrumentId]?.[field])
+    const direction = state?.[instrumentId][field]
+    if (!direction) return ''
+
     return direction === 'increase' ? 'value-increase' : 'value-decrease'
   }
 
@@ -129,7 +118,7 @@ export function useValueChangeAnimation(instruments: Ref<InstrumentDto[]>) {
       'totalXirr',
     ]
 
-    const changes: Partial<Record<TotalsFieldName, ChangeDirection>> = {}
+    const changes: TotalsChangeState = {}
 
     fields.forEach(field => {
       const oldValue = previousTotals.value[field] ?? 0
@@ -138,29 +127,18 @@ export function useValueChangeAnimation(instruments: Ref<InstrumentDto[]>) {
 
       if (!snap && oldValue !== newValue && Math.abs(newValue - oldValue) > threshold) {
         changes[field] = newValue > oldValue ? 'increase' : 'decrease'
-
-        setTimeout(() => {
-          delete totalsChangeState.value[field]
-        }, 3000)
       }
 
       previousTotals.value[field] = newValue
     })
 
-    if (Object.keys(changes).length > 0) {
-      totalsChangeState.value = {
-        ...totalsChangeState.value,
-        ...changes,
-      }
-    }
+    show(totalsChangeStates, changes)
   }
 
   const getTotalsChangeClass = (field: TotalsFieldName): string => {
-    if (!totalsChangeState.value[field]) {
-      return ''
-    }
+    const direction = totalsChangeStates.value.find(state => state[field])?.[field]
+    if (!direction) return ''
 
-    const direction = totalsChangeState.value[field]
     return direction === 'increase' ? 'value-increase' : 'value-decrease'
   }
 

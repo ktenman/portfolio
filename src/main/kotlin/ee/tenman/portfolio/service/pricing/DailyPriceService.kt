@@ -2,6 +2,7 @@ package ee.tenman.portfolio.service.pricing
 
 import ee.tenman.portfolio.configuration.aspect.SingleFlight
 import ee.tenman.portfolio.domain.DailyPrice
+import ee.tenman.portfolio.domain.DailyPricePoint
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.repository.DailyPriceRepository
 import org.slf4j.LoggerFactory
@@ -67,7 +68,7 @@ class DailyPriceService(
       .associate { it.instrumentId to it.closePrice }
 
   @Transactional(readOnly = true)
-  fun findAllByInstrument(instrument: Instrument): List<DailyPrice> = dailyPriceRepository.findAllByInstrument(instrument)
+  fun findAllByInstrument(instrument: Instrument): List<DailyPricePoint> = dailyPriceRepository.findDailyPricePoints(instrument.id)
 
   @SingleFlight
   fun buildPriceLookup(

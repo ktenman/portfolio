@@ -1,6 +1,7 @@
 package ee.tenman.portfolio.service.etf
 
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.ETF_BREAKDOWN_CACHE
+import org.springframework.cache.annotation.CachePut
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
 import tools.jackson.databind.json.JsonMapper
@@ -20,6 +21,12 @@ class EtfBreakdownJsonService(
 
   @Cacheable(ETF_BREAKDOWN_CACHE, key = "'benchmark-' + #symbol", unless = "#result.length <= 2")
   fun getBenchmarkHoldings(symbol: String): ByteArray = jsonMapper.writeValueAsBytes(etfBenchmarkService.getBenchmarkHoldings(symbol))
+
+  @CachePut(ETF_BREAKDOWN_CACHE, key = "#root.target.breakdownKey(null, null)", unless = "#result.length <= 2")
+  fun refreshHoldingsBreakdown(): ByteArray = jsonMapper.writeValueAsBytes(etfBreakdownService.getHoldingsBreakdown())
+
+  @CachePut(ETF_BREAKDOWN_CACHE, key = "'benchmark-' + #symbol", unless = "#result.length <= 2")
+  fun refreshBenchmarkHoldings(symbol: String): ByteArray = jsonMapper.writeValueAsBytes(etfBenchmarkService.getBenchmarkHoldings(symbol))
 
   fun breakdownKey(
     etfSymbols: List<String>?,

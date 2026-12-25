@@ -2,7 +2,7 @@ package ee.tenman.portfolio.service.calculation
 
 import ee.tenman.portfolio.common.orNotFoundBySymbol
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.ONE_DAY_CACHE
-import ee.tenman.portfolio.domain.DailyPrice
+import ee.tenman.portfolio.domain.DailyPricePoint
 import ee.tenman.portfolio.dto.CalculationResult
 import ee.tenman.portfolio.model.XirrCalculationResult
 import ee.tenman.portfolio.repository.InstrumentRepository
@@ -47,14 +47,7 @@ class CalculationService(
       runBlocking {
         val deferredResults =
           xirrs.map { xirr ->
-            async(calculationDispatcher) {
-              val xirrValue = xirr.calculate()
-              if (xirrValue > -1.0) {
-                CashFlow(xirrValue * 100.0, xirr.getCashFlows().maxOf { it.date })
-              } else {
-                null
-              }
-            }
+            async(calculationDispatcher) { calculatePercentage(xirr) }
           }
         deferredResults.awaitAll().filterNotNull()
       }
@@ -87,23 +80,24 @@ class CalculationService(
     return generateSequence(LocalDate.now(clock)) { it.minusWeeks(4) }
       .takeWhile { it.isAfter(cutoffDate) }
       .mapNotNull { endDate -> calculateXirrForPeriod(allDailyPrices, endDate) }
-      .filter { xirr -> isValidXirr(xirr) }
       .toList()
   }
 
-  private fun isValidXirr(xirr: Xirr): Boolean =
-    runCatching { xirr.calculate() > -1.0 }
+  private fun calculatePercentage(xirr: Xirr): CashFlow? =
+    runCatching { xirr.calculate() }
       .onFailure { log.error("Error calculating XIRR", it) }
-      .getOrDefault(false)
+      .getOrNull()
+      ?.takeIf { it > -1.0 }
+      ?.let { value -> CashFlow(value * 100.0, xirr.getCashFlows().maxOf { it.date }) }
 
   private fun calculateXirrForPeriod(
-    allDailyPrices: List<DailyPrice>,
+    allDailyPrices: List<DailyPricePoint>,
     endDate: LocalDate,
   ): Xirr? {
-    val dailyPrices = allDailyPrices.filter { it.entryDate <= endDate }
-    if (dailyPrices.size < 2) return null
-    val firstPrice = dailyPrices.first()
-    val lastPrice = dailyPrices.last()
+    val lastIndex = allDailyPrices.indexOfLast { it.entryDate <= endDate }
+    if (lastIndex < 1) return null
+    val firstPrice = allDailyPrices.first()
+    val lastPrice = allDailyPrices[lastIndex]
     return firstPrice.closePrice
       .takeIf { it > BigDecimal.ZERO }
       ?.let { closePrice -> BigDecimal(AMOUNT_TO_SPEND).divide(closePrice, 8, RoundingMode.HALF_UP) }

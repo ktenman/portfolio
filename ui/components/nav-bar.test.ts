@@ -4,6 +4,8 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { ref } from 'vue'
 import NavBar from './nav-bar.vue'
 import RadioIcon from './radio/radio-icon.vue'
+import { deferred } from '../tests/test-utils'
+import { forgetSnapshot } from '../utils/query-snapshot'
 
 interface BuildInfo {
   hash: string
@@ -21,6 +23,8 @@ vi.mock('../services/api', () => ({
     enabled: vi.fn(),
   },
 }))
+
+vi.mock('../utils/query-snapshot', () => ({ forgetSnapshot: vi.fn(async () => {}) }))
 
 const theme = vi.hoisted(() => ({ choose: vi.fn() }))
 
@@ -248,6 +252,21 @@ describe('NavBar', () => {
       const form = createWrapper().find('form[method="post"][action="/logout"]')
 
       expect(form.find('button[type="submit"]').attributes('aria-label')).toBe('Log out')
+    })
+
+    it('should delete the saved figures before it logs out', async () => {
+      visit('fov.ee')
+      mockBuildInfo.value = buildInfoData
+      const deletion = deferred<void>()
+      vi.mocked(forgetSnapshot).mockReturnValueOnce(deletion.promise)
+      const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockReturnValue()
+      await createWrapper().find('form').trigger('submit')
+      const before = submit.mock.calls.length
+
+      deletion.resolve()
+      await flushPromises()
+
+      expect([before, submit.mock.calls.length]).toEqual([0, 1])
     })
 
     it('should not offer Log out on fov.ee before build info arrives', () => {

@@ -9,10 +9,6 @@ import { poffCatalogue } from './poff-fixture'
 vi.mock('../../services/api', () => ({
   poffService: { catalogue: vi.fn(), stillUrl: (key: string) => `/still/${key}` },
 }))
-vi.mock('../../composables/use-auth-state', async () => {
-  const { ref } = await import('vue')
-  return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
-})
 
 enableAutoUnmount(afterEach)
 

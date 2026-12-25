@@ -31,3 +31,5 @@ export const REFETCH_INTERVALS = {
   PLATFORMS: 60 * 60 * 1000,
   DAILY_CALENDAR: 5 * 60 * 1000,
 } as const
+
+export const STALE_TIME = 5 * 60 * 1000

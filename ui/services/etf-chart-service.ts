@@ -1,4 +1,4 @@
-import type { EtfHoldingBreakdownDto, InstrumentDto } from '../models/generated/domain-models'
+import type { BenchmarkHoldingDto, InstrumentDto } from '../models/generated/domain-models'
 import {
   compareBreakdown,
   optionsForView,
@@ -20,7 +20,7 @@ export type ChartDataItem = BreakdownRow
 
 type Items = BreakdownItem[]
 
-const sumBy = (holdings: EtfHoldingBreakdownDto[], keyOf: (h: EtfHoldingBreakdownDto) => string) =>
+const sumBy = (holdings: BenchmarkHoldingDto[], keyOf: (h: BenchmarkHoldingDto) => string) =>
   Array.from(
     holdings
       .reduce((totals, holding) => {
@@ -30,16 +30,16 @@ const sumBy = (holdings: EtfHoldingBreakdownDto[], keyOf: (h: EtfHoldingBreakdow
       .entries()
   ).map(([label, value]) => ({ label, value }))
 
-const sectorItems = (holdings: EtfHoldingBreakdownDto[]): Items =>
+const sectorItems = (holdings: BenchmarkHoldingDto[]): Items =>
   sumBy(holdings, holding => holding.holdingSector || 'Unknown')
 
-const industryItems = (holdings: EtfHoldingBreakdownDto[]): Items =>
+const industryItems = (holdings: BenchmarkHoldingDto[]): Items =>
   sumBy(holdings, holding => holding.holdingIndustry ?? 'Unclassified')
 
-const companyItems = (holdings: EtfHoldingBreakdownDto[]): Items =>
+const companyItems = (holdings: BenchmarkHoldingDto[]): Items =>
   holdings.map(holding => ({ label: holding.holdingName, value: holding.percentageOfTotal }))
 
-const countryItems = (holdings: EtfHoldingBreakdownDto[]): Items => {
+const countryItems = (holdings: BenchmarkHoldingDto[]): Items => {
   const codes = new Map<string, string>()
   holdings.forEach(holding => {
     const name = holding.holdingCountryName || 'Unknown'
@@ -52,16 +52,16 @@ const countryItems = (holdings: EtfHoldingBreakdownDto[]): Items => {
 }
 
 const build = (
-  holdings: EtfHoldingBreakdownDto[],
-  benchmark: EtfHoldingBreakdownDto[],
-  toItems: (holdings: EtfHoldingBreakdownDto[]) => Items,
+  holdings: BenchmarkHoldingDto[],
+  benchmark: BenchmarkHoldingDto[],
+  toItems: (holdings: BenchmarkHoldingDto[]) => Items,
   options: CompareOptions
 ): ComparedRow[] =>
   compareBreakdown(toItems(holdings), benchmark.length > 0 ? toItems(benchmark) : null, options)
 
 export function buildSectorChartData(
-  holdings: EtfHoldingBreakdownDto[],
-  benchmark: EtfHoldingBreakdownDto[] = []
+  holdings: BenchmarkHoldingDto[],
+  benchmark: BenchmarkHoldingDto[] = []
 ): ChartDataItem[] {
   return paint(
     build(holdings, benchmark, sectorItems, {
@@ -79,16 +79,16 @@ const INDUSTRY_OPTIONS: CompareOptions = {
 }
 
 export function buildIndustryChartData(
-  holdings: EtfHoldingBreakdownDto[],
-  benchmark: EtfHoldingBreakdownDto[] = [],
+  holdings: BenchmarkHoldingDto[],
+  benchmark: BenchmarkHoldingDto[] = [],
   view: BreakdownView = 'bars'
 ): ChartDataItem[] {
   return paint(build(holdings, benchmark, industryItems, optionsForView(INDUSTRY_OPTIONS, view)))
 }
 
 export function buildCompanyChartData(
-  holdings: EtfHoldingBreakdownDto[],
-  benchmark: EtfHoldingBreakdownDto[] = []
+  holdings: BenchmarkHoldingDto[],
+  benchmark: BenchmarkHoldingDto[] = []
 ): ChartDataItem[] {
   return paint(
     build(holdings, benchmark, companyItems, {
@@ -100,8 +100,8 @@ export function buildCompanyChartData(
 }
 
 export function buildCountryChartData(
-  holdings: EtfHoldingBreakdownDto[],
-  benchmark: EtfHoldingBreakdownDto[] = []
+  holdings: BenchmarkHoldingDto[],
+  benchmark: BenchmarkHoldingDto[] = []
 ): ChartDataItem[] {
   return paint(
     build(holdings, benchmark, countryItems, {

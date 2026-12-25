@@ -10,6 +10,7 @@ import {
   createWeeklyProfit,
   createYearlyProfit,
 } from '../../tests/fixtures'
+import { onNarrowScreen } from '../../tests/test-utils'
 import SkeletonLoader from '../shared/skeleton-loader.vue'
 import PeriodSummaryTable from './period-summary-table.vue'
 
@@ -164,7 +165,9 @@ describe('PeriodSummaryTable', () => {
     ]).toEqual([true, false])
   })
 
-  it('keeps the six mobile card fields', () =>
+  it('keeps the six mobile card fields', () => {
+    onNarrowScreen()
+
     expect(
       mountTable(createMonthlyProfit())
         .find('.mobile-card')
@@ -177,7 +180,8 @@ describe('PeriodSummaryTable', () => {
       'Total Profit',
       'Month Change',
       'Total Value',
-    ]))
+    ])
+  })
 
   it('lists years under Year and Year Change', () => {
     const wrapper = mountTable(createYearlyProfit())

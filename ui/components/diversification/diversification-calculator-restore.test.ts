@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useQuery } from '@tanstack/vue-query'
-import type { EtfDetailDto, InstrumentsResponse } from '../../models/generated/domain-models'
+import type { EtfDetailDto } from '../../models/generated/domain-models'
 import { toasts } from '../../composables/use-toast'
+import { useTransactionPlatforms } from '../../composables/use-transaction-platforms'
 import { diversificationService, instrumentsService } from '../../services/api'
 import { createInstrumentDto } from '../../tests/fixtures'
 import { deferred } from '../../tests/test-utils'
@@ -17,6 +18,7 @@ vi.mock('@tanstack/vue-query', async importOriginal => ({
   useQueryClient: vi.fn(),
 }))
 vi.mock('../../services/api')
+vi.mock('../../composables/use-transaction-platforms')
 
 const listFunds = (funds: EtfDetailDto[] | undefined) => {
   const data = ref(funds)
@@ -26,6 +28,16 @@ const listFunds = (funds: EtfDetailDto[] | undefined) => {
     dataUpdatedAt: ref(0),
   } as unknown as ReturnType<typeof useQuery>)
   return data
+}
+
+const listPlatforms = () => {
+  const platforms = ref<string[]>([])
+  const isPending = ref(true)
+  vi.mocked(useTransactionPlatforms).mockReturnValue({
+    availablePlatforms: computed(() => platforms.value),
+    isPending,
+  })
+  return { platforms, isPending }
 }
 
 const stored = (...allocations: CachedState['allocations']): CachedState => ({
@@ -57,6 +69,7 @@ describe('DiversificationCalculator with a stored table', () => {
     localStorage.clear()
     toasts.value = []
     listFunds([createEtf(), createEtf({ instrumentId: 2 })])
+    listPlatforms()
     vi.mocked(instrumentsService.getAll).mockReturnValue(new Promise(() => {}))
   })
 
@@ -153,15 +166,12 @@ describe('DiversificationCalculator with a stored table', () => {
   })
 
   it('waits for the platforms and ticks them all when nothing is stored', async () => {
-    const answer = deferred<InstrumentsResponse>()
-    vi.mocked(instrumentsService.getAll).mockReturnValue(answer.promise)
+    const { platforms, isPending } = listPlatforms()
     const wrapper = await openPage()
     const before = shown(wrapper)
 
-    answer.resolve({
-      instruments: [createInstrumentDto({ platforms: ['SWEDBANK', 'LHV'] })],
-      portfolioXirr: null,
-    })
+    platforms.value = ['LHV', 'SWEDBANK']
+    isPending.value = false
     await flushPromises()
 
     expect([
@@ -171,6 +181,15 @@ describe('DiversificationCalculator with a stored table', () => {
         .findAll('.platform-btn.active')
         .map(button => button.text()),
     ]).toEqual([onlySpinner, onlyTable, ['LHV', 'Swedbank']])
+  })
+
+  it('asks for no instruments when nothing is stored and no platform is known', async () => {
+    const { isPending } = listPlatforms()
+    isPending.value = false
+
+    await openPage()
+
+    expect(instrumentsService.getAll).not.toHaveBeenCalled()
   })
 
   it('shows the last edit after leaving and coming straight back', async () => {

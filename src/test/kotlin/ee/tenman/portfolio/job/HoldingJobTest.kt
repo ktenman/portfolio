@@ -10,6 +10,7 @@ import ee.tenman.portfolio.domain.CollectionKey
 import ee.tenman.portfolio.dto.HoldingData
 import ee.tenman.portfolio.model.CollectionRunResult
 import ee.tenman.portfolio.model.ReconciliationResult
+import ee.tenman.portfolio.service.etf.EtfBreakdownJsonService
 import ee.tenman.portfolio.service.etf.EtfBreakdownService
 import ee.tenman.portfolio.service.etf.EtfHoldingService
 import ee.tenman.portfolio.service.etf.HoldingImportService
@@ -74,6 +75,19 @@ class HoldingReconciliationJobTest {
         .getAnnotationsByType(Scheduled::class.java)
         .single { it.cron.isEmpty() }
     expect(startup.timeUnit.toMinutes(startup.initialDelay) to startup.fixedDelay).toEqual(15L to -1L)
+  }
+}
+
+class EtfBreakdownRefreshJobTest {
+  private val etfBreakdownJsonService = mockk<EtfBreakdownJsonService>(relaxed = true)
+
+  @Test
+  fun `should refresh both answers the ETF page opens with`() {
+    EtfBreakdownRefreshJob(etfBreakdownJsonService).runJob()
+    verify {
+      etfBreakdownJsonService.refreshHoldingsBreakdown()
+      etfBreakdownJsonService.refreshBenchmarkHoldings("VGLA:GER:EUR")
+    }
   }
 }
 

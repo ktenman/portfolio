@@ -4,7 +4,6 @@ import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.binance.BinanceService
 import ee.tenman.portfolio.domain.Instrument
-import ee.tenman.portfolio.domain.PriceSnapshot
 import ee.tenman.portfolio.domain.ProviderName
 import ee.tenman.portfolio.repository.PriceSnapshotRepository
 import ee.tenman.portfolio.testing.fixture.TransactionFixtures.createInstrument
@@ -91,14 +90,6 @@ class PriceSnapshotServiceTest {
   }
 
   @Test
-  fun `should find the snapshots of every instrument between two hours`() {
-    val snapshot = createSnapshot()
-    val earliestHour = Instant.parse("2024-01-15T08:00:00Z")
-    every { priceSnapshotRepository.findAllBetween(listOf(1L, 2L), earliestHour, hour) } returns listOf(snapshot)
-    expect(service.findAllBetween(listOf(1L, 2L), earliestHour, hour)).toEqual(listOf(snapshot))
-  }
-
-  @Test
   fun `should delete snapshots in batches until none remain`() {
     val cutoff = Instant.parse("2023-12-16T00:00:00Z")
     every { deletionService.deleteBatch(cutoff) } returns 1000 andThen 500
@@ -117,17 +108,6 @@ class PriceSnapshotServiceTest {
 
     verify(exactly = 1) { deletionService.deleteBatch(cutoff) }
   }
-
-  private fun createSnapshot(
-    price: BigDecimal = BigDecimal("45000.00"),
-    hour: Instant = Instant.parse("2024-01-15T14:00:00Z"),
-  ): PriceSnapshot =
-    PriceSnapshot(
-      instrument = instrument,
-      providerName = ProviderName.BINANCE,
-      snapshotHour = hour,
-      price = price,
-    )
 }
 
 class PriceSnapshotDeletionServiceTest {

@@ -5,24 +5,19 @@ import { useRoute, useRouter } from 'vue-router'
 import { type RecordingSummary, Station } from '../models/generated/domain-models'
 import { radioService } from '../services/api'
 import { isDigest, poll } from '../utils/radio'
-import { useAuthState } from './use-auth-state'
 
 export const useRadioRecordings = () => {
-  const { isAuthenticated } = useAuthState()
   return useQuery({
     queryKey: ['radio'],
     queryFn: radioService.recordings,
-    enabled: isAuthenticated,
     refetchInterval: query => poll(query.state.data ?? []),
   })
 }
 
 export const useRadioProgrammes = () => {
-  const { isAuthenticated } = useAuthState()
   return useQuery({
     queryKey: ['radio-programmes'],
     queryFn: radioService.programmes,
-    enabled: isAuthenticated,
   })
 }
 
@@ -37,11 +32,9 @@ export const useStationFilter = () => {
 }
 
 const useStationQuery = (refetchInterval: number | false) => {
-  const { isAuthenticated } = useAuthState()
   return useQuery({
     queryKey: ['radio-station'],
     queryFn: radioService.stations,
-    enabled: isAuthenticated,
     refetchInterval,
   })
 }
@@ -63,11 +56,9 @@ export const useRadioDay = (
   date: MaybeRefOrGetter<string | null>,
   station: MaybeRefOrGetter<Station | null>
 ) => {
-  const { isAuthenticated } = useAuthState()
   return useQuery({
     queryKey: computed(() => ['radio-day', toValue(date), toValue(station)]),
     queryFn: () => radioService.day(toValue(date), toValue(station)),
-    enabled: isAuthenticated,
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   })
@@ -77,7 +68,6 @@ export const useRadioSearch = (
   query: MaybeRefOrGetter<string>,
   station: MaybeRefOrGetter<Station | null>
 ) => {
-  const { isAuthenticated } = useAuthState()
   const queryClient = useQueryClient()
   const queryKey = computed(() => ['radio', 'search', toValue(query), toValue(station)] as const)
   const result = useInfiniteQuery({
@@ -86,7 +76,6 @@ export const useRadioSearch = (
       radioService.search(q, pageParam, chosen),
     initialPageParam: null as string | null,
     getNextPageParam: last => last.next,
-    enabled: isAuthenticated,
     placeholderData: keepPreviousData,
     staleTime: Infinity,
     retry: false,
@@ -104,20 +93,17 @@ export const useRadioSearch = (
 }
 
 export const useRadioDigests = (wanted: MaybeRefOrGetter<boolean> = true) => {
-  const { isAuthenticated } = useAuthState()
   return useQuery({
     queryKey: ['radio-digests'],
     queryFn: radioService.digests,
-    enabled: computed(() => isAuthenticated.value && toValue(wanted)),
+    enabled: wanted,
   })
 }
 
 export const useRadioDigestBuild = () => {
-  const { isAuthenticated } = useAuthState()
   return useQuery({
     queryKey: ['radio-digests', 'build'],
     queryFn: radioService.digestBuild,
-    enabled: isAuthenticated,
     staleTime: 5_000,
     refetchInterval: query => (query.state.data?.step ? 60_000 : false),
   })
@@ -141,14 +127,13 @@ const useTranscribed = <T>(
   key: string,
   fetch: (name: string) => Promise<T>
 ) => {
-  const { isAuthenticated } = useAuthState()
   return useQuery({
     queryKey: computed(() => {
       const { name, timeline, audible } = toValue(recording)
       return ['radio', name, key, timeline, audible]
     }),
     queryFn: () => fetch(toValue(recording).name),
-    enabled: computed(() => isAuthenticated.value && toValue(recording).transcribed),
+    enabled: computed(() => toValue(recording).transcribed),
     placeholderData: keepPreviousData,
     staleTime: Infinity,
     shallow: true,

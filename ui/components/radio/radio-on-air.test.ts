@@ -16,10 +16,6 @@ vi.mock('../../services/api', () => ({
     savePlayer: () => Promise.resolve(),
   },
 }))
-vi.mock('../../composables/use-auth-state', async () => {
-  const { ref } = await import('vue')
-  return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
-})
 
 enableAutoUnmount(afterEach)
 

@@ -120,6 +120,17 @@ class DailyPriceRepositoryIT {
   }
 
   @Test
+  fun `should return one price a day from the provider that sorts last`() {
+    val fund = fund(instruments)
+    upsert(fund, null, "13.00", date = LocalDate.of(2026, 10, 3))
+    upsert(fund, null, "12.00", date = LocalDate.of(2026, 10, 2), provider = "LIGHTYEAR")
+    upsert(fund, null, "11.00", date = LocalDate.of(2026, 10, 2))
+    expect(repository.findDailyPricePoints(fund.id).map { it.entryDate to it.closePrice.toInt() }).toEqual(
+      listOf(LocalDate.of(2026, 10, 2) to 12, LocalDate.of(2026, 10, 3) to 13),
+    )
+  }
+
+  @Test
   fun `should read prices from the last one before the holding started until the holding ended`() {
     val fund = fund(instruments)
     upsert(fund, null, "11.00", date = LocalDate.of(2026, 10, 1))
@@ -147,8 +158,9 @@ class DailyPriceRepositoryIT {
     close: String,
     volume: Long? = null,
     date: LocalDate = LocalDate.of(2026, 10, 2),
+    provider: String = "FT",
   ) = runner.runInTransaction {
-    repository.upsert(fund.id, date, "FT", open?.let(::BigDecimal), null, null, BigDecimal(close), volume)
+    repository.upsert(fund.id, date, provider, open?.let(::BigDecimal), null, null, BigDecimal(close), volume)
   }
 }
 
@@ -212,11 +224,57 @@ class PriceSnapshotRepositoryIT {
     expect(repository.findAll().single().version).toEqual(1L)
   }
 
+  @Test
+  fun `should return the newest price before each requested time`() {
+    val fund = fund(instruments)
+    upsert(fund, "41.13", "2026-10-01T09:00:00Z")
+    upsert(fund, "42.17", "2026-10-01T14:00:00Z")
+    upsert(fund, "43.19", "2026-10-01T15:00:00Z")
+    upsert(fund, "44.23", "2026-10-02T12:00:00Z")
+    upsert(fund, "45.29", "2026-10-02T14:00:00Z")
+    expect(freshPrices(fund, "2026-10-02T14:23:00Z", "2026-10-01T14:23:00Z")).toEqual(
+      mapOf("2026-10-02T14:23:00Z" to 45, "2026-10-01T14:23:00Z" to 42),
+    )
+  }
+
+  @Test
+  fun `should return a price that is exactly six hours old`() {
+    val fund = fund(instruments)
+    upsert(fund, "45.67", "2026-10-02T08:00:00Z")
+    expect(freshPrices(fund, "2026-10-02T14:00:00Z")).toEqual(mapOf("2026-10-02T14:00:00Z" to 45))
+  }
+
+  @Test
+  fun `should leave out the times whose newest price is older than six hours`() {
+    val fund = fund(instruments)
+    upsert(fund, "41.13", "2026-10-01T08:00:00Z")
+    upsert(fund, "45.67", "2026-10-02T09:00:00Z")
+    expect(freshPrices(fund, "2026-10-02T14:23:00Z", "2026-10-01T14:23:00Z")).toEqual(mapOf("2026-10-02T14:23:00Z" to 45))
+  }
+
+  @Test
+  fun `should ignore a newer price from a provider the instrument does not use`() {
+    val fund = fund(instruments)
+    upsert(fund, "45.67", "2026-10-02T13:00:00Z")
+    upsert(fund, "46.71", "2026-10-02T14:00:00Z", "LIGHTYEAR")
+    expect(freshPrices(fund, "2026-10-02T14:23:00Z")).toEqual(mapOf("2026-10-02T14:23:00Z" to 45))
+  }
+
+  private fun freshPrices(
+    fund: Instrument,
+    vararg times: String,
+  ): Map<String, Int> =
+    repository
+      .findFreshPricesAt(listOf(fund.id), times.map(Instant::parse))
+      .associate { it.capturedAt.toString() to it.price.toInt() }
+
   private fun upsert(
     fund: Instrument,
     price: String,
+    hour: String = "2026-10-02T14:00:00Z",
+    provider: String = "FT",
   ) = runner.runInTransaction {
-    repository.upsert(fund.id, "LIGHTYEAR", Instant.parse("2026-10-02T14:00:00Z"), BigDecimal(price))
+    repository.upsert(fund.id, provider, Instant.parse(hour), BigDecimal(price))
   }
 }
 

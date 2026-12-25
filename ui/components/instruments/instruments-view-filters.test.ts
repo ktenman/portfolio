@@ -1,25 +1,16 @@
 import { describe, it, expect, vi } from 'vitest'
 import { ref } from 'vue'
 import { flushPromises, VueWrapper } from '@vue/test-utils'
-import type { Platform } from '../../models/generated/domain-models'
 import { ProviderName, SettingName } from '../../models/generated/domain-models'
-import { preferencesService } from '../../services/api'
+import { instrumentsService, preferencesService, transactionsService } from '../../services/api'
 import { createInstrumentDto } from '../../tests/fixtures'
 import {
-  mockInstruments,
   mountAndSettle,
   setupInstrumentsViewMocks,
   stubInstruments,
 } from './instruments-view-fixture'
 
 vi.mock('../../services/api')
-vi.mock('../../composables/use-auth-state', () => ({
-  useAuthState: () => ({
-    isAuthenticated: ref(true),
-    isAuthChecking: ref(false),
-    checkAuth: vi.fn().mockResolvedValue(true),
-  }),
-}))
 vi.mock('../../composables/use-toast', () => ({
   useToast: () => ({
     success: vi.fn(),
@@ -33,13 +24,13 @@ vi.mock('@vueuse/core', () => ({
 }))
 
 const platformLabels = (wrapper: VueWrapper) =>
-  wrapper.findAll('.platform-btn:not(.platform-btn-ghost)').map(btn => btn.text())
+  wrapper.findAll('.platform-buttons .platform-btn:not(.platform-btn-ghost)').map(btn => btn.text())
 
 describe('InstrumentsView', () => {
   setupInstrumentsViewMocks()
 
   describe('platform filtering', () => {
-    it('should display available platforms from instruments', async () => {
+    it('should display the platforms of the transactions', async () => {
       const { wrapper } = await mountAndSettle()
 
       const platformTexts = platformLabels(wrapper)
@@ -77,22 +68,6 @@ describe('InstrumentsView', () => {
       ])
     })
 
-    it('should filter out platforms without valid instruments', async () => {
-      stubInstruments([
-        createInstrumentDto({
-          id: 10,
-          symbol: 'INVALID',
-          name: 'Invalid InstrumentDto',
-          providerName: ProviderName.FT,
-          platforms: ['UNKNOWN' as Platform],
-        }),
-      ])
-
-      const { wrapper } = await mountAndSettle()
-
-      expect(platformLabels(wrapper)).not.toContain('UNKNOWN_PLATFORM')
-    })
-
     it('should deselect each platform toggled off', async () => {
       const { wrapper } = await mountAndSettle()
       const platformButton = (name: string) =>
@@ -116,24 +91,22 @@ describe('InstrumentsView', () => {
       expect(separator.exists()).toBe(true)
     })
 
-    it('should only show platforms with instruments that have investments or quantity', async () => {
+    it('should keep the chip of a platform whose holdings are all sold', async () => {
+      vi.mocked(transactionsService.getPlatforms).mockResolvedValue(['LHV', 'TREZOR'])
       stubInstruments([
-        ...mockInstruments,
-        createInstrumentDto({
-          id: 4,
-          symbol: 'EMPTY',
-          name: 'Empty InstrumentDto',
-          providerName: ProviderName.FT,
-          category: 'STOCK',
-          platforms: ['LHV'],
-          totalInvestment: 0,
-          quantity: 0,
-        }),
+        createInstrumentDto({ id: 1, platforms: ['LHV'], totalInvestment: 0, quantity: 0 }),
+        createInstrumentDto({ id: 2, platforms: ['TREZOR'], totalInvestment: 500, quantity: 1 }),
       ])
 
       const { wrapper } = await mountAndSettle()
 
-      expect(platformLabels(wrapper)).not.toContain('LHV')
+      expect(platformLabels(wrapper)).toEqual(['LHV', 'Trezor'])
+    })
+
+    it('should ask for the instruments once while nothing is filtered', async () => {
+      await mountAndSettle()
+
+      expect(instrumentsService.getAll).toHaveBeenCalledOnce()
     })
   })
 

@@ -239,6 +239,7 @@ configure<cz.habarta.typescript.generator.gradle.TypeScriptGeneratorExtension> {
       "ee.tenman.portfolio.dto.IntradaySummaryPointDto",
       "ee.tenman.portfolio.dto.BenchmarkPointDto",
       "ee.tenman.portfolio.dto.EtfHoldingBreakdownDto",
+      "ee.tenman.portfolio.dto.BenchmarkHoldingDto",
       "ee.tenman.portfolio.dto.EtfDiagnosticDto",
       "ee.tenman.portfolio.dto.CalculationResult",
       "ee.tenman.portfolio.dto.DiversificationCalculatorRequestDto",

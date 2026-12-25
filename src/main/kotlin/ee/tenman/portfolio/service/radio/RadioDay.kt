@@ -98,10 +98,13 @@ data class Take(
   val station: Station,
 )
 
-fun RecordingSummary.take(now: Long): Take {
-  val recording = status.state == RecordingState.RECORDING
-  val end = (status.startedAt + status.seconds).toLong()
-  return Take(name, programme, status.startedAt.toLong(), if (recording) minOf(end, now) else end, recording, status.slot, status.station)
+fun RecordingStatus.take(
+  name: String,
+  now: Long,
+): Take {
+  val recording = state == RecordingState.RECORDING
+  val end = (startedAt + seconds).toLong()
+  return Take(name, title(), startedAt.toLong(), if (recording) minOf(end, now) else end, recording, slot, station)
 }
 
 fun covered(

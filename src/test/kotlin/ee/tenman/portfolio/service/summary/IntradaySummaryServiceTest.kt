@@ -90,9 +90,10 @@ class IntradaySummaryServiceTest {
   }
 
   @Test
-  fun `should read from the start of the requested range`() {
+  fun `should read from the start of the requested range until now`() {
     val from = slot<Instant>()
-    every { portfolioIntradaySummaryRepository.findBucketed(capture(from), any(), any()) } returns emptyList()
+    val now = Instant.parse("2026-09-20T12:34:56Z")
+    every { portfolioIntradaySummaryRepository.findBucketed(capture(from), now, any(), any()) } returns emptyList()
 
     service.getPoints(TimeRange.TWO_DAYS, null)
 
@@ -101,7 +102,7 @@ class IntradaySummaryServiceTest {
 
   @Test
   fun `should expose the monthly earnings rate for a captured point`() {
-    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any()) } returns listOf(point())
+    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any(), any()) } returns listOf(point())
 
     val points = service.getPoints(TimeRange.ONE_DAY, null)
 
@@ -115,7 +116,7 @@ class IntradaySummaryServiceTest {
 
   @Test
   fun `should return points when the range is one week`() {
-    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any()) } returns listOf(point())
+    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any(), any()) } returns listOf(point())
 
     expect(service.getPoints(TimeRange.ONE_WEEK, null)).toHaveSize(1)
   }
@@ -127,37 +128,37 @@ class IntradaySummaryServiceTest {
 
   @Test
   fun `should read the whole portfolio key when no platform filter is given`() {
-    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any()) } returns emptyList()
+    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any(), any()) } returns emptyList()
 
     service.getPoints(TimeRange.ONE_DAY, null)
 
-    verify { portfolioIntradaySummaryRepository.findBucketed(any(), any(), "") }
+    verify { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any(), "") }
   }
 
   @Test
   fun `should read the whole portfolio key when the platform filter covers every platform`() {
     every { transactionService.coversEveryPlatform(listOf(Platform.LIGHTYEAR)) } returns true
-    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any()) } returns emptyList()
+    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any(), any()) } returns emptyList()
 
     service.getPoints(TimeRange.ONE_DAY, listOf(Platform.LIGHTYEAR))
 
-    verify { portfolioIntradaySummaryRepository.findBucketed(any(), any(), "") }
+    verify { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any(), "") }
   }
 
   @Test
   fun `should read the platform key when a single platform is selected`() {
     every { transactionService.coversEveryPlatform(listOf(Platform.LIGHTYEAR)) } returns false
-    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any()) } returns emptyList()
+    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any(), any()) } returns emptyList()
 
     service.getPoints(TimeRange.ONE_DAY, listOf(Platform.LIGHTYEAR))
 
-    verify { portfolioIntradaySummaryRepository.findBucketed(any(), any(), "LIGHTYEAR") }
+    verify { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any(), "LIGHTYEAR") }
   }
 
   @Test
   fun `should still read a stored single platform when the selection contains duplicates`() {
     every { transactionService.coversEveryPlatform(listOf(Platform.LIGHTYEAR)) } returns false
-    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), "LIGHTYEAR") } returns listOf(point())
+    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), any(), "LIGHTYEAR") } returns listOf(point())
     expect(service.getPoints(TimeRange.ONE_DAY, listOf(Platform.LIGHTYEAR, Platform.LIGHTYEAR))).toHaveSize(1)
   }
 
@@ -181,7 +182,7 @@ class IntradaySummaryServiceTest {
 
   private fun captureBucketSeconds(): CapturingSlot<Long> {
     val bucketSeconds = slot<Long>()
-    every { portfolioIntradaySummaryRepository.findBucketed(any(), capture(bucketSeconds), any()) } returns emptyList()
+    every { portfolioIntradaySummaryRepository.findBucketed(any(), any(), capture(bucketSeconds), any()) } returns emptyList()
     return bucketSeconds
   }
 

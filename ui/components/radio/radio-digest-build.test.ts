@@ -8,10 +8,6 @@ import { digestBuild, digestFailure } from './radio-digest-fixture'
 
 vi.mock('../../services/api', () => ({ radioService: { digestBuild: vi.fn() } }))
 vi.mock('../../composables/use-confirm', () => ({ useConfirm: () => ({ confirm: vi.fn() }) }))
-vi.mock('../../composables/use-auth-state', async () => {
-  const { ref } = await import('vue')
-  return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
-})
 
 enableAutoUnmount(afterEach)
 

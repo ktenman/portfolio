@@ -97,6 +97,7 @@ watch(() => props.open, sync, { flush: 'post' })
 onMounted(() => sync(props.open))
 
 onBeforeUnmount(() => {
+  dialogEl.value?.close()
   unlockScroll()
 })
 </script>
