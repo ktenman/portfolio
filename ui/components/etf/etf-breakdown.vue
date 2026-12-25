@@ -131,6 +131,7 @@
 
 <script lang="ts" setup>
 import { ref, shallowRef, computed, watch } from 'vue'
+import { useQueryClient, type QueryKey } from '@tanstack/vue-query'
 import { useLocalStorage, useDebounceFn, refDebounced, whenever } from '@vueuse/core'
 import { usePlatformFilter } from '../../composables/use-platform-filter'
 import { useSetting } from '../../composables/use-setting'
@@ -144,6 +145,7 @@ import {
 } from '../../services/etf-chart-service'
 import { TULEVA_SYMBOL } from '../../services/fund-allocation'
 import {
+  type BenchmarkHoldingDto,
   type EtfHoldingBreakdownDto,
   type FundReportDto,
   type InstrumentDto,
@@ -160,7 +162,7 @@ import FilterToggle from '../shared/filter-toggle.vue'
 import ViewSwitch from '../shared/view-switch.vue'
 import SearchInput from '../shared/search-input.vue'
 import type { BreakdownView } from '../../services/diversification-chart-service'
-import { STORAGE_KEYS } from '../../constants'
+import { STALE_TIME, STORAGE_KEYS } from '../../constants'
 import { BENCHMARK_SYMBOL } from '../../constants/benchmarks'
 import { formatTickerSymbol } from '../../utils/ticker-symbol'
 
@@ -243,7 +245,7 @@ const hasReport = (etf: string) => etf === TULEVA_SYMBOL && fundReports.value.le
 
 const view = useSetting<BreakdownView>(SettingName.ETF_BREAKDOWN_VIEW)
 
-const benchmarkHoldings = shallowRef<EtfHoldingBreakdownDto[]>()
+const benchmarkHoldings = shallowRef<BenchmarkHoldingDto[]>()
 
 const benchmarkUnavailable = computed(() => benchmarkHoldings.value?.length === 0)
 
@@ -261,6 +263,14 @@ const activeChartData = computed(() => {
   return build(holdings.value, comparedHoldings.value, view.value)
 })
 
+const queryClient = useQueryClient()
+
+const recent = <T,>(key: QueryKey, queryFn: () => Promise<T>) =>
+  queryClient.fetchQuery({ queryKey: ['etf-breakdown', ...key], queryFn, staleTime: STALE_TIME })
+
+const getBreakdown = (etfs?: string[], platforms?: string[]) =>
+  recent(['holdings', etfs, platforms], () => etfBreakdownService.getBreakdown(etfs, platforms))
+
 let latestBreakdown = 0
 
 const loadBreakdown = async () => {
@@ -271,10 +281,8 @@ const loadBreakdown = async () => {
   try {
     const needsMaster = masterHoldings.value.length === 0
     const [filtered, master = filtered] = await Promise.all([
-      etfBreakdownService.getBreakdown(activeEtfs.value, activePlatforms.value),
-      needsMaster && (activeEtfs.value || activePlatforms.value)
-        ? etfBreakdownService.getBreakdown()
-        : undefined,
+      getBreakdown(activeEtfs.value, activePlatforms.value),
+      needsMaster && (activeEtfs.value || activePlatforms.value) ? getBreakdown() : undefined,
     ])
     if (needsMaster) masterHoldings.value = master
     if (load === latestBreakdown) holdings.value = filtered
@@ -302,18 +310,20 @@ watch(
 const benchmarkLabel = formatTickerSymbol(BENCHMARK_SYMBOL)
 
 const loadBenchmark = async () => {
-  benchmarkHoldings.value = await etfBreakdownService
-    .getBenchmark(BENCHMARK_SYMBOL)
-    .catch(error => {
-      console.error(`Failed to load the ${benchmarkLabel} benchmark:`, error)
-      return []
-    })
+  benchmarkHoldings.value = await recent(['benchmark'], () =>
+    etfBreakdownService.getBenchmark(BENCHMARK_SYMBOL)
+  ).catch(error => {
+    console.error(`Failed to load the ${benchmarkLabel} benchmark:`, error)
+    return []
+  })
 }
 
 whenever(compare, loadBenchmark, { immediate: true, once: true })
 
 const loadFundReports = async () => {
-  fundReports.value = await fundReportService.getReports(TULEVA_SYMBOL).catch(error => {
+  fundReports.value = await recent(['reports'], () =>
+    fundReportService.getReports(TULEVA_SYMBOL)
+  ).catch(error => {
     console.error('Failed to load the Tuleva reports:', error)
     return []
   })
@@ -322,7 +332,9 @@ const loadFundReports = async () => {
 whenever(() => availableEtfs.value.includes(TULEVA_SYMBOL), loadFundReports)
 
 const requestInstruments = async (platforms?: string[]) => {
-  const response = await instrumentsService.getAll(platforms).catch(() => null)
+  const response = await recent(['instruments', platforms], () =>
+    instrumentsService.getAll(platforms)
+  ).catch(() => null)
   if (response && !platforms) allInstruments.value = response.instruments
   return response
 }

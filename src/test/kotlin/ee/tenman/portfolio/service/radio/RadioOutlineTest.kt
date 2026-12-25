@@ -164,6 +164,21 @@ class RadioOutlineTest {
     expect(lines(transcript).map { line -> line.words.map { it.word } }).toEqual(listOf(listOf(" Tere."), listOf(" Õhtust", " küll.")))
   }
 
+  private fun owned(
+    starts: List<Double>,
+    word: TranscriptWord,
+  ): List<Int> = lines(Transcript(starts.map { TranscriptSegment(it, it + 1, "Tere.") }, listOf(word))).map { it.words.size }
+
+  @Test
+  fun `should give a word to the last of the segments that start together`() {
+    expect(owned(listOf(1.0, 3.0, 3.0, 5.0), TranscriptWord(3.0, 3.6, " Õhtust"))).toEqual(listOf(0, 0, 1, 0))
+  }
+
+  @Test
+  fun `should give a word said before the first segment to the first segment`() {
+    expect(owned(listOf(1.0, 3.0), TranscriptWord(0.4, 0.9, " Õhtust"))).toEqual(listOf(1, 0))
+  }
+
   @Test
   fun `should print the stream clock, the events and the lines`() {
     val text =

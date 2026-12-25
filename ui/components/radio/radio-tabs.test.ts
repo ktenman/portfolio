@@ -8,10 +8,6 @@ import RadioTabs from './radio-tabs.vue'
 import { radioSearch, station } from './radio-fixture'
 
 vi.mock('../../services/api', () => ({ radioService: { search: vi.fn(), stations: vi.fn() } }))
-vi.mock('../../composables/use-auth-state', async () => {
-  const { ref } = await import('vue')
-  return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
-})
 
 enableAutoUnmount(afterEach)
 

@@ -8,6 +8,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import java.util.TreeMap
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -94,8 +95,8 @@ fun resource(path: String): String =
   checkNotNull(OutlineRead::class.java.classLoader.getResource(path)) { "Missing resource $path" }.readText()
 
 fun lines(transcript: Transcript): List<TranscriptLine> {
-  val starts = transcript.segments.map { it.start }
-  val owners = transcript.words.groupBy { word -> maxOf(starts.indexOfLast { it <= word.start }, 0) }
+  val starts = transcript.segments.withIndex().associateTo(TreeMap()) { (index, segment) -> segment.start to index }
+  val owners = transcript.words.groupBy { word -> starts.floorEntry(word.start)?.value ?: 0 }
   return transcript.segments.mapIndexed { index, segment ->
     TranscriptLine(segment.start, segment.end, segment.text, owners[index].orEmpty())
   }

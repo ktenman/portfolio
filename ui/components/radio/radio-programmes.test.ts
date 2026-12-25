@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { radioService } from '../../services/api'
-import { renderWithProviders } from '../../tests/test-utils'
+import { onNarrowScreen, renderWithProviders } from '../../tests/test-utils'
 import RadioProgrammes from './radio-programmes.vue'
 import { station } from './radio-fixture'
 import { DayOfWeek, Station } from '../../models/generated/domain-models'
@@ -13,12 +13,9 @@ vi.mock('../../services/api', () => ({
     stations: vi.fn(),
   },
 }))
-vi.mock('../../composables/use-auth-state', async () => {
-  const { ref } = await import('vue')
-  return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
-})
 
 enableAutoUnmount(afterEach)
+afterEach(() => vi.unstubAllGlobals())
 
 const mount = async () => {
   const wrapper = renderWithProviders(RadioProgrammes)
@@ -66,7 +63,9 @@ describe('RadioProgrammes', () => {
 
   it('should ask to record a programme every time it is ticked', async () => {
     vi.mocked(radioService.choose).mockResolvedValue()
-    await (await mount())
+    await (
+      await mount()
+    )
       .find('input[aria-label="Record every time: Keskpäevatund"]')
       .setValue(true)
     expect(radioService.choose).toHaveBeenCalledWith(175, { recordEvery: true, uncut: false })
@@ -112,12 +111,14 @@ describe('RadioProgrammes', () => {
     wrapper.findAll('[data-testid="radio-programme-row"]').length
 
   it('should show a programme on a phone as one row with its name and air time', async () => {
+    onNarrowScreen()
     expect((await mount()).find('[data-testid="radio-programme-row"]').text()).toBe(
       'KeskpäevatundKuku · Sat 12:00–13:00 · Mon–Wed, Fri 01:00–02:00'
     )
   })
 
   it('should show every programme on the schedule', async () => {
+    onNarrowScreen()
     vi.mocked(radioService.programmes).mockResolvedValue(many(10))
     expect(rows(await mount())).toBe(10)
   })
@@ -154,6 +155,7 @@ describe('RadioProgrammes', () => {
   })
 
   it('should tick the box of a show on a phone when its row is tapped', async () => {
+    onNarrowScreen()
     const row = (await mount()).find<HTMLLabelElement>('[data-testid="radio-programme-row"]')
     row.element.click()
     expect(row.find<HTMLInputElement>('input').element.checked).toBe(true)
@@ -161,7 +163,9 @@ describe('RadioProgrammes', () => {
 
   it('should ask to keep music and ads of a programme once ticked', async () => {
     vi.mocked(radioService.choose).mockResolvedValue()
-    await (await mount())
+    await (
+      await mount()
+    )
       .find('input[aria-label="Keep music and ads: Keskpäevatund"]')
       .setValue(true)
     expect(radioService.choose).toHaveBeenCalledWith(175, { recordEvery: false, uncut: true })
@@ -178,6 +182,7 @@ describe('RadioProgrammes', () => {
   })
 
   it('should lead the air times of a show on a phone with its station', async () => {
+    onNarrowScreen()
     vi.mocked(radioService.programmes).mockResolvedValue([show('Kuum tool', Station.ARIPAEV)])
     expect((await mount()).find('[data-testid="radio-programme-row"]').text()).toContain(
       'Äripäev · Mon 11:00–12:00'

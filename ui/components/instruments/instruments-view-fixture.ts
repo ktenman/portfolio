@@ -6,7 +6,11 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import InstrumentsView from './instruments-view.vue'
 import type { InstrumentsResponse } from '../../models/generated/domain-models'
 import { ProviderName } from '../../models/generated/domain-models'
-import { instrumentsService, portfolioSummaryService } from '../../services/api'
+import {
+  instrumentsService,
+  portfolioSummaryService,
+  transactionsService,
+} from '../../services/api'
 import { createInstrumentDto, mockPlatforms } from '../../tests/fixtures'
 import { setPlatformDisplayNames } from '../../utils/platform-utils'
 
@@ -83,7 +87,7 @@ const InstrumentModalStub = {
   },
 }
 
-export const mockInstruments = [
+const mockInstruments = [
   createInstrumentDto({
     id: 1,
     symbol: 'AAPL',
@@ -128,6 +132,11 @@ export const setupInstrumentsViewMocks = () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(instrumentsService.getAll).mockResolvedValue(mockResponse)
+    vi.mocked(transactionsService.getPlatforms).mockResolvedValue([
+      'COINBASE',
+      'TRADING212',
+      'TREZOR',
+    ])
     vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
       changeAmount: 0,
       changePercent: 0,

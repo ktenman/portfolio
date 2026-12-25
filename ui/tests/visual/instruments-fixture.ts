@@ -379,6 +379,8 @@ const RESPONSE = {
   portfolioXirr: 0.1842,
 } satisfies InstrumentsResponse
 
+const PLATFORMS = ['AVIVA', 'LHV', 'LIGHTYEAR', 'LIGHTYEAR_BUSINESS', 'TRADING212', 'TREZOR']
+
 const RANGE_CHANGE = {
   changeAmount: 341.19,
   changePercent: 1.87,
@@ -387,6 +389,9 @@ const RANGE_CHANGE = {
 export const stubInstruments: RouteStub = async page => {
   await stubLogos(page)
   await page.route(apiRoute(API_ENDPOINTS.INSTRUMENTS), route => route.fulfill({ json: RESPONSE }))
+  await page.route(apiRoute(API_ENDPOINTS.TRANSACTIONS_PLATFORMS), route =>
+    route.fulfill({ json: PLATFORMS })
+  )
   await page.route(apiRoute(API_ENDPOINTS.PORTFOLIO_SUMMARY_RANGE_CHANGE), route =>
     route.fulfill({ json: RANGE_CHANGE })
   )

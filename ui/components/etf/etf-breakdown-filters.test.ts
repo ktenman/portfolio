@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { config, enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import EtfBreakdown from './etf-breakdown.vue'
 import EtfBreakdownStats from './etf-breakdown-stats.vue'
 import EtfBreakdownTable from './etf-breakdown-table.vue'
@@ -39,6 +40,7 @@ describe('etf-breakdown filters', () => {
     vi.useFakeTimers()
     vi.clearAllMocks()
     localStorage.clear()
+    config.global.plugins = [[VueQueryPlugin, { queryClient: new QueryClient() }]]
     vi.mocked(instrumentsService.getAll).mockResolvedValue({
       instruments: [instrument],
       portfolioXirr: null,
@@ -49,6 +51,40 @@ describe('etf-breakdown filters', () => {
 
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('shows a page left moments ago without asking again', async () => {
+    writeLocal(SettingName.BENCHMARK_COMPARE, true)
+    const earlier = mount(EtfBreakdown)
+    await vi.advanceTimersByTimeAsync(1000)
+    earlier.unmount()
+    vi.clearAllMocks()
+
+    const wrapper = mount(EtfBreakdown)
+    await flushPromises()
+
+    expect([
+      wrapper.getComponent(EtfBreakdownTable).props('holdings'),
+      vi.mocked(etfBreakdownService.getBreakdown).mock.calls.length,
+      vi.mocked(etfBreakdownService.getBenchmark).mock.calls.length,
+      vi.mocked(instrumentsService.getAll).mock.calls.length,
+    ]).toEqual([[holding], 0, 0, 0])
+  })
+
+  it('asks again on a visit more than five minutes later', async () => {
+    const earlier = mount(EtfBreakdown)
+    await vi.advanceTimersByTimeAsync(1000)
+    earlier.unmount()
+    await vi.advanceTimersByTimeAsync(300_000)
+    vi.clearAllMocks()
+
+    mount(EtfBreakdown)
+    await flushPromises()
+
+    expect([
+      vi.mocked(etfBreakdownService.getBreakdown).mock.calls.length,
+      vi.mocked(instrumentsService.getAll).mock.calls.length,
+    ]).toEqual([1, 1])
   })
 
   it('does not load again once the funds are known', async () => {
@@ -96,7 +132,7 @@ describe('etf-breakdown filters', () => {
 
     expect(vi.mocked(etfBreakdownService.getBreakdown).mock.calls).toEqual([
       [undefined, ['LHV']],
-      [],
+      [undefined, undefined],
     ])
   })
 
@@ -205,6 +241,7 @@ describe('etf-breakdown filters', () => {
     it('loads the fund costs again once all platforms are unticked', async () => {
       const { wrapper, press } = await setup('.platform-btn-ghost')
       const costs = () => wrapper.getComponent(EtfBreakdownStats).props('weightedTer')
+      await vi.advanceTimersByTimeAsync(300_000)
       vi.mocked(instrumentsService.getAll).mockRejectedValueOnce(failure)
       await press()
       const failed = costs()

@@ -110,6 +110,7 @@ import { useIntervalFn, useNow, useLocalStorage, until, whenever } from '@vueuse
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { useToast } from '../../composables/use-toast'
 import { useDiversificationPlatforms } from '../../composables/use-diversification-platforms'
+import { useTransactionPlatforms } from '../../composables/use-transaction-platforms'
 import { useDiversificationConfig } from '../../composables/use-diversification-config'
 import {
   getErrorMessage,
@@ -179,7 +180,7 @@ const actionDisplayMode = useLocalStorage<ActionDisplayMode>(
   'portfolio_action_display_mode',
   'units'
 )
-const availablePlatforms = ref<string[]>([])
+const { availablePlatforms, isPending: arePlatformsPending } = useTransactionPlatforms()
 const isLoadingPortfolio = ref(false)
 const storedConfig = shallowRef<CachedState | null>()
 const loadFailed = ref(false)
@@ -199,17 +200,6 @@ const {
   benchmarkBreakdowns,
   benchmarkLabel,
 } = useDiversificationResult(allocations, etfList)
-
-const loadPlatforms = async () => {
-  try {
-    const { instruments } = await instrumentsService.getAll()
-    availablePlatforms.value = [...new Set(instruments.flatMap(i => i.platforms ?? []))].sort()
-  } catch {
-    availablePlatforms.value = []
-  }
-}
-
-const platformsLoaded = loadPlatforms()
 
 const validEtfIds = computed(() => new Set(etfList.value.map(e => e.instrumentId)))
 
@@ -346,7 +336,7 @@ const fundsListed = () => until(() => etfList.value.length > 0).toBe(true)
 const loadStoredConfig = async () => {
   try {
     const config = await loadConfig().catch(() => fundsListed().then(loadConfig))
-    if (!config) await platformsLoaded
+    if (!config) await until(arePlatformsPending).toBe(false)
     storedConfig.value = config ?? null
   } catch {
     loadFailed.value = true

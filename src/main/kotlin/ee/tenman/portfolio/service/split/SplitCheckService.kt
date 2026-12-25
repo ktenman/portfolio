@@ -46,7 +46,7 @@ class SplitCheckService(
 
   private fun held(): List<Instrument> =
     portfolioTransactionRepository
-      .findAllWithInstruments()
+      .findAllNewestFirst()
       .groupBy { it.instrument.id }
       .values
       .filter { holdingsCalculationService.calculateNetQuantity(it) > BigDecimal.ZERO }

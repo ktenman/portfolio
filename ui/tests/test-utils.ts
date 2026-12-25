@@ -1,6 +1,7 @@
 import { mount, VueWrapper } from '@vue/test-utils'
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { vi } from 'vitest'
 import router from '../router/index'
 
 export function deferred<T>() {
@@ -11,6 +12,12 @@ export function deferred<T>() {
     reject = fail
   })
   return { promise, resolve, reject }
+}
+
+export function onNarrowScreen() {
+  const screen = Object.assign(new EventTarget(), { matches: false })
+  vi.stubGlobal('matchMedia', () => screen)
+  return screen
 }
 
 export function renderWithProviders(

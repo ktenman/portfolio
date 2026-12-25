@@ -9,13 +9,6 @@ const mockToastSuccess = vi.fn()
 const mockToastError = vi.fn()
 
 vi.mock('../../services/api')
-vi.mock('../../composables/use-auth-state', () => ({
-  useAuthState: () => ({
-    isAuthenticated: ref(true),
-    isAuthChecking: ref(false),
-    checkAuth: vi.fn().mockResolvedValue(true),
-  }),
-}))
 vi.mock('../../composables/use-toast', () => ({
   useToast: () => ({
     success: mockToastSuccess,
@@ -94,6 +87,12 @@ describe('InstrumentsView', () => {
       expect(wrapper.find('#stub-add-button').exists()).toBe(false)
     })
 
+    it('should leave the modal out of the page until it opens', async () => {
+      const { wrapper } = await mountAndSettle()
+
+      expect(wrapper.find('#stub-modal').exists()).toBe(false)
+    })
+
     it('should clear selectedItem and show modal when opening add modal', async () => {
       const { wrapper } = await mountAndSettle()
 
@@ -115,7 +114,7 @@ describe('InstrumentsView', () => {
       expect(instrumentsService.create).toHaveBeenCalled()
       expect(instrumentsService.update).not.toHaveBeenCalled()
       expect(queryClient.invalidateQueries).toHaveBeenCalledWith({ queryKey: ['instruments'] })
-      expect(wrapper.find('#stub-modal').attributes('data-open')).toBe('false')
+      expect(wrapper.find('#stub-modal').exists()).toBe(false)
     })
 
     it('should not confirm a successful save in the UI', async () => {
@@ -142,9 +141,10 @@ describe('InstrumentsView', () => {
       stubCreate()
 
       const { wrapper } = await mountAddAndSave()
+      await requestAdd(wrapper)
 
       const modalAfterSave = wrapper.find('#stub-modal')
-      expect(JSON.parse(modalAfterSave.attributes('data-instrument') || '{}')).toEqual({})
+      expect(JSON.parse(modalAfterSave.attributes('data-instrument')!)).toEqual({})
     })
   })
 })

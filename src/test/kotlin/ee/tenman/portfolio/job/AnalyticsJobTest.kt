@@ -4,12 +4,11 @@ import ch.tutteli.atrium.api.fluent.en_GB.toBeGreaterThan
 import ch.tutteli.atrium.api.fluent.en_GB.toBeLessThan
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.verbs.expect
-import ee.tenman.portfolio.domain.DailyPrice
+import ee.tenman.portfolio.domain.DailyPricePoint
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.domain.LiveUpdate
 import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.PortfolioDailySummary
-import ee.tenman.portfolio.domain.ProviderName
 import ee.tenman.portfolio.service.calculation.XirrCalculationService
 import ee.tenman.portfolio.service.infrastructure.JobExecutionService
 import ee.tenman.portfolio.service.infrastructure.LiveUpdateService
@@ -336,20 +335,14 @@ class InstrumentXirrJobTest {
     instrument: Instrument,
     date: String,
     price: BigDecimal,
-  ): DailyPrice =
-    mockk {
-    every { this@mockk.instrument } returns instrument
-    every { this@mockk.entryDate } returns LocalDate.parse(date)
-    every { this@mockk.closePrice } returns price
-    every { this@mockk.providerName } returns ProviderName.FT
-  }
+  ): DailyPricePoint = DailyPricePoint(instrument.id, LocalDate.parse(date), price)
 
   private fun createMonthlyPrices(
     instrument: Instrument,
     startDate: String,
     endDate: String,
-  ): List<DailyPrice> {
-    val prices = mutableListOf<DailyPrice>()
+  ): List<DailyPricePoint> {
+    val prices = mutableListOf<DailyPricePoint>()
     var current = LocalDate.parse(startDate)
     val end = LocalDate.parse(endDate)
     var price = BigDecimal("100")

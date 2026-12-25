@@ -826,6 +826,11 @@ const RESPONSE = {
   summary: SUMMARY,
 } satisfies TransactionsWithSummaryDto
 
+const PLATFORMS = [AVIVA, LHV, LIGHTYEAR, LIGHTYEAR_BUSINESS, SWEDBANK, TRADING212, TREZOR]
+
 export const stubTransactions: RouteStub = async page => {
   await page.route(apiRoute(API_ENDPOINTS.TRANSACTIONS), route => route.fulfill({ json: RESPONSE }))
+  await page.route(apiRoute(API_ENDPOINTS.TRANSACTIONS_PLATFORMS), route =>
+    route.fulfill({ json: PLATFORMS })
+  )
 }

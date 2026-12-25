@@ -61,7 +61,7 @@ class InstrumentSnapshotService(
     val calculationDate = LocalDate.now(clock)
     val transactionsByInstrument =
       portfolioTransactionRepository
-        .findAllWithInstruments()
+        .findAllNewestFirst()
         .filter { !it.transactionDate.isAfter(calculationDate) }
         .groupBy { it.instrument.id }
     val priceLookup = dailyPriceService.buildLatestPriceLookup(instruments, listOf(calculationDate))

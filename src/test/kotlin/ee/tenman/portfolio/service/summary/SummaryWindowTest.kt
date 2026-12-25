@@ -7,7 +7,7 @@ import ch.tutteli.atrium.api.fluent.en_GB.toContainExactly
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.fluent.en_GB.toEqualNumerically
 import ch.tutteli.atrium.api.verbs.expect
-import ee.tenman.portfolio.domain.DailyPrice
+import ee.tenman.portfolio.domain.DailyPricePoint
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.PortfolioDailySummary
@@ -16,10 +16,10 @@ import ee.tenman.portfolio.domain.ProviderName
 import ee.tenman.portfolio.model.InstrumentSnapshot
 import ee.tenman.portfolio.repository.DailyPriceRepository
 import ee.tenman.portfolio.repository.PortfolioDailySummaryRepository
-import ee.tenman.portfolio.repository.PortfolioTransactionRepository
 import ee.tenman.portfolio.service.calculation.XirrCalculationService
 import ee.tenman.portfolio.service.calculation.xirr.CashFlow
 import ee.tenman.portfolio.service.instrument.InstrumentSnapshotService
+import ee.tenman.portfolio.service.transaction.TransactionService
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
@@ -35,7 +35,7 @@ import java.time.ZoneOffset
 
 class PortfolioXirrWindowServiceTest {
   private val summaryRepository = mockk<PortfolioDailySummaryRepository>()
-  private val transactionRepository = mockk<PortfolioTransactionRepository>(relaxed = true)
+  private val transactionService = mockk<TransactionService> { every { getAllTransactions(any<List<String>>()) } returns emptyList() }
   private val summaryService = mockk<SummaryService>()
   private val xirrCalculationService = mockk<XirrCalculationService>()
   private val today = LocalDate.of(2026, 5, 6)
@@ -43,7 +43,7 @@ class PortfolioXirrWindowServiceTest {
   private val service =
     PortfolioXirrWindowService(
       summaryRepository,
-      transactionRepository,
+      transactionService,
       summaryService,
       xirrCalculationService,
       clock,
@@ -69,7 +69,6 @@ class PortfolioXirrWindowServiceTest {
     every { summaryService.getCurrentDaySummary() } returns summary(today, BigDecimal("11000"))
     every { summaryRepository.findFirstByEntryDateLessThanEqualOrderByEntryDateDesc(any()) } returns
       summary(openingDate, BigDecimal("10000"))
-    every { transactionRepository.findAllByDateRangeWithInstruments(any(), any()) } returns emptyList()
     val captured = slot<List<CashFlow>>()
     every { xirrCalculationService.calculateAdjustedXirr(capture(captured), today) } returns 0.12
 
@@ -83,16 +82,13 @@ class PortfolioXirrWindowServiceTest {
   }
 
   @Test
-  fun `platform-filtered call routes through summaryService and platform-aware tx repo`() {
+  fun `platform-filtered call routes through summaryService`() {
     val platforms = listOf(Platform.LIGHTYEAR)
     every { summaryService.getSummaryForPlatformsOnDate(platforms, today) } returns summary(today, BigDecimal("5000"))
     every { summaryService.getSummaryForPlatformsOnDate(platforms, any()) } answers {
       summary(secondArg<LocalDate>(), BigDecimal("4000"))
     }
     every { summaryService.getSummaryForPlatformsOnDate(platforms, today) } returns summary(today, BigDecimal("5000"))
-    every {
-      transactionRepository.findAllByPlatformsAndDateRangeWithInstruments(platforms, any(), any())
-    } returns emptyList()
     every { xirrCalculationService.calculateAdjustedXirr(any(), today) } returns 0.07
 
     val result = service.calculate(platforms = platforms)
@@ -109,7 +105,7 @@ class PortfolioXirrWindowServiceTest {
     start: LocalDate,
   ) {
     val calendar = Clock.fixed(date.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC)
-    val calculator = PortfolioXirrWindowService(summaryRepository, transactionRepository, summaryService, xirrCalculationService, calendar)
+    val calculator = PortfolioXirrWindowService(summaryRepository, transactionService, summaryService, xirrCalculationService, calendar)
     every { summaryService.getCurrentDaySummary() } returns summary(date, BigDecimal("11000"))
     every { summaryRepository.findFirstByEntryDateLessThanEqualOrderByEntryDateDesc(any()) } returns null
     every { summaryRepository.findFirstByEntryDateLessThanEqualOrderByEntryDateDesc(start) } returns summary(start, BigDecimal("10000"))
@@ -121,35 +117,37 @@ class PortfolioXirrWindowServiceTest {
   }
 
   @Test
-  fun `includes cash flows after the YTD opening snapshot`() {
+  fun `includes cash flows from the day after the YTD opening snapshot until today`() {
     val start = LocalDate.of(2026, 1, 1)
-    val transaction = mockk<PortfolioTransaction>()
-    val deposit = CashFlow(-500.0, LocalDate.of(2026, 2, 10))
+    val transaction = transactionOn(start.plusDays(1))
+    val closing = transactionOn(today)
+    val deposit = CashFlow(-500.0, start.plusDays(1))
+    val sale = CashFlow(120.0, today)
     val captured = slot<List<CashFlow>>()
     every { summaryService.getCurrentDaySummary() } returns summary(today, BigDecimal("11000"))
     every { summaryRepository.findFirstByEntryDateLessThanEqualOrderByEntryDateDesc(any()) } returns null
     every { summaryRepository.findFirstByEntryDateLessThanEqualOrderByEntryDateDesc(start) } returns summary(start, BigDecimal("10000"))
-    every { transactionRepository.findAllByDateRangeWithInstruments(LocalDate.of(2026, 1, 2), today) } returns listOf(transaction)
+    every { transactionService.getAllTransactions(null) } returns
+      listOf(transactionOn(today.plusDays(1)), closing, transaction, transactionOn(start))
     every { xirrCalculationService.convertToCashFlow(transaction) } returns deposit
+    every { xirrCalculationService.convertToCashFlow(closing) } returns sale
     every { xirrCalculationService.calculateAdjustedXirr(capture(captured), today) } returns 0.12
     service.calculate(platforms = null)
     expect(captured.isCaptured).toEqual(true)
-    expect(captured.captured).toContainExactly(CashFlow(-10000.0, start), deposit, CashFlow(11000.0, today))
+    expect(captured.captured).toContainExactly(CashFlow(-10000.0, start), sale, deposit, CashFlow(11000.0, today))
   }
 
   @Test
   fun `calculates YTD using the selected platforms`() {
     val platforms = listOf(Platform.LIGHTYEAR)
     val start = LocalDate.of(2026, 1, 1)
-    val transaction = mockk<PortfolioTransaction>()
+    val transaction = transactionOn(LocalDate.of(2026, 3, 12))
     val deposit = CashFlow(-250.0, LocalDate.of(2026, 3, 12))
     val captured = slot<List<CashFlow>>()
     every { summaryService.getSummaryForPlatformsOnDate(platforms, any()) } answers { summary(secondArg(), BigDecimal.ZERO) }
     every { summaryService.getSummaryForPlatformsOnDate(platforms, start) } returns summary(start, BigDecimal("4000"))
     every { summaryService.getSummaryForPlatformsOnDate(platforms, today) } returns summary(today, BigDecimal("5000"))
-    every {
-      transactionRepository.findAllByPlatformsAndDateRangeWithInstruments(platforms, LocalDate.of(2026, 1, 2), today)
-    } returns listOf(transaction)
+    every { transactionService.getAllTransactions(listOf("LIGHTYEAR")) } returns listOf(transaction)
     every { xirrCalculationService.convertToCashFlow(transaction) } returns deposit
     every { xirrCalculationService.calculateAdjustedXirr(capture(captured), today) } returns 0.07
     val result = service.calculate(platforms).windows.firstOrNull { it.period == "YTD" }
@@ -166,7 +164,7 @@ class PortfolioXirrWindowServiceTest {
   ) {
     val calendar = Clock.fixed(date.atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC)
     val calculator =
-      PortfolioXirrWindowService(summaryRepository, transactionRepository, summaryService, xirrCalculationService, calendar)
+      PortfolioXirrWindowService(summaryRepository, transactionService, summaryService, xirrCalculationService, calendar)
     every { summaryService.getCurrentDaySummary() } returns summary(date, BigDecimal("10100"))
     every { summaryRepository.findFirstByEntryDateLessThanEqualOrderByEntryDateDesc(any()) } answers {
       summary(persisted, BigDecimal("10000")).takeIf { !persisted.isAfter(firstArg()) }
@@ -177,6 +175,8 @@ class PortfolioXirrWindowServiceTest {
     expect(result?.fromDate).toEqual(null)
     expect(result?.xirr).toEqual(null)
   }
+
+  private fun transactionOn(date: LocalDate): PortfolioTransaction = mockk { every { transactionDate } returns date }
 
   private fun summary(
     date: LocalDate,
@@ -216,19 +216,8 @@ class PortfolioAnnualWindowServiceTest {
     val instrument = makeInstrument(currentPrice = BigDecimal("200"))
     val snapshot = makeSnapshot(instrument, quantity = BigDecimal("100"), currentValue = BigDecimal("20000"))
     every { instrumentSnapshotService.getAllSnapshots(null) } returns listOf(snapshot)
-    every {
-      dailyPriceRepository.findFirstByInstrumentAndEntryDateLessThanEqualOrderByEntryDateDesc(instrument, any())
-    } answers {
-      DailyPrice(
-        instrument = instrument,
-        entryDate = secondArg<LocalDate>(),
-        providerName = ProviderName.FT,
-        openPrice = null,
-        highPrice = null,
-        lowPrice = null,
-        closePrice = BigDecimal("100"),
-        volume = null,
-      )
+    every { dailyPriceRepository.findLatestPricePointsOnDates(listOf(1L), any()) } answers {
+      secondArg<List<LocalDate>>().map(::price)
     }
 
     val result = service.calculate(platforms = null)
@@ -246,36 +235,7 @@ class PortfolioAnnualWindowServiceTest {
     val snapshot = makeSnapshot(instrument, quantity = BigDecimal("10"), currentValue = BigDecimal("1100"))
     val earliestPriceDate = today.minusMonths(8)
     every { instrumentSnapshotService.getAllSnapshots(null) } returns listOf(snapshot)
-    every {
-      dailyPriceRepository.findFirstByInstrumentAndEntryDateLessThanEqualOrderByEntryDateDesc(instrument, any())
-    } answers {
-      val target = secondArg<LocalDate>()
-      if (target.isBefore(earliestPriceDate)) {
-        null
-      } else {
-        DailyPrice(
-          instrument = instrument,
-          entryDate = if (target.isAfter(earliestPriceDate)) earliestPriceDate else target,
-          providerName = ProviderName.FT,
-          openPrice = null,
-          highPrice = null,
-          lowPrice = null,
-          closePrice = BigDecimal("100"),
-          volume = null,
-        )
-      }
-    }
-    every { dailyPriceRepository.findFirstByInstrumentOrderByEntryDateAsc(instrument) } returns
-      DailyPrice(
-        instrument = instrument,
-        entryDate = earliestPriceDate,
-        providerName = ProviderName.FT,
-        openPrice = null,
-        highPrice = null,
-        lowPrice = null,
-        closePrice = BigDecimal("100"),
-        volume = null,
-      )
+    every { dailyPriceRepository.findLatestPricePointsOnDates(listOf(1L), any()) } returns listOf(price(earliestPriceDate))
 
     val result = service.calculate(platforms = null)
 
@@ -284,6 +244,15 @@ class PortfolioAnnualWindowServiceTest {
     expect(threeYearRow.annualReturn).toEqual(null)
     val sixMonthRow = result.windows.first { it.period == "6M" }
     expect(sixMonthRow.annualReturn).notToEqualNull()
+  }
+
+  @Test
+  fun `returns null for every window when one of the holdings has no price`() {
+    val priced = makeSnapshot(makeInstrument(BigDecimal("110")), BigDecimal("10"), BigDecimal("1100"))
+    val unpriced = makeSnapshot(makeInstrument(BigDecimal("7")).apply { id = 2L }, BigDecimal("3"), BigDecimal("21"))
+    every { instrumentSnapshotService.getAllSnapshots(null) } returns listOf(priced, unpriced)
+    every { dailyPriceRepository.findLatestPricePointsOnDates(listOf(1L, 2L), any()) } returns listOf(price(today.minusYears(6)))
+    expect(service.calculate(null).windows.mapNotNull { it.annualReturn }).toEqual(emptyList())
   }
 
   @Test
@@ -307,11 +276,8 @@ class PortfolioAnnualWindowServiceTest {
     val instrument = makeInstrument(BigDecimal("110"))
     val snapshot = makeSnapshot(instrument, BigDecimal("10"), BigDecimal("1100"))
     every { instrumentSnapshotService.getAllSnapshots(listOf("LIGHTYEAR")) } returns listOf(snapshot)
-    every { dailyPriceRepository.findFirstByInstrumentAndEntryDateLessThanEqualOrderByEntryDateDesc(instrument, any()) } returns null
-    every {
-      dailyPriceRepository.findFirstByInstrumentAndEntryDateLessThanEqualOrderByEntryDateDesc(instrument, start)
-    } returns price(instrument, start)
-    every { dailyPriceRepository.findFirstByInstrumentOrderByEntryDateAsc(instrument) } returns null
+    every { dailyPriceRepository.findLatestPricePointsOnDates(listOf(1L), any()) } returns
+      listOf(price(start.plusDays(1), "113"), price(start), price(start.minusDays(1), "87"))
     val result = calculator.calculate(listOf(Platform.LIGHTYEAR)).windows.firstOrNull { it.period == "YTD" }
     expect(result?.fromDate).toEqual(start)
     expect(result?.annualReturn).notToEqualNull().toEqualNumerically(expected)
@@ -328,10 +294,7 @@ class PortfolioAnnualWindowServiceTest {
     val instrument = makeInstrument(BigDecimal("110"))
     val snapshot = makeSnapshot(instrument, BigDecimal("10"), BigDecimal("1100"))
     every { instrumentSnapshotService.getAllSnapshots(null) } returns listOf(snapshot)
-    every { dailyPriceRepository.findFirstByInstrumentAndEntryDateLessThanEqualOrderByEntryDateDesc(instrument, any()) } answers {
-      price(instrument, opening).takeIf { !opening.isAfter(secondArg()) }
-    }
-    every { dailyPriceRepository.findFirstByInstrumentOrderByEntryDateAsc(instrument) } returns price(instrument, opening)
+    every { dailyPriceRepository.findLatestPricePointsOnDates(listOf(1L), any()) } returns listOf(price(opening))
     val result = calculator.calculate(null).windows.firstOrNull { it.period == "YTD" }
     expect(result).notToEqualNull()
     expect(result?.fromDate).toEqual(null)
@@ -339,19 +302,9 @@ class PortfolioAnnualWindowServiceTest {
   }
 
   private fun price(
-    instrument: Instrument,
     date: LocalDate,
-  ): DailyPrice =
-    DailyPrice(
-      instrument = instrument,
-      entryDate = date,
-      providerName = ProviderName.FT,
-      openPrice = null,
-      highPrice = null,
-      lowPrice = null,
-      closePrice = BigDecimal("100"),
-      volume = null,
-    )
+    close: String = "100",
+  ): DailyPricePoint = DailyPricePoint(1L, date, BigDecimal(close))
 
   private fun makeInstrument(currentPrice: BigDecimal): Instrument =
     Instrument(

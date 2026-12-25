@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { radioService } from '../../services/api'
-import { renderWithProviders } from '../../tests/test-utils'
+import { onNarrowScreen, renderWithProviders } from '../../tests/test-utils'
 import RadioRecordings from './radio-recordings.vue'
 import { dayDigest, digest, digestBuild } from './radio-digest-fixture'
 import { recording, station } from './radio-fixture'
@@ -28,12 +28,9 @@ vi.mock('../../services/api', () => ({
   },
 }))
 vi.mock('../../composables/use-confirm', () => ({ useConfirm: () => ({ confirm }) }))
-vi.mock('../../composables/use-auth-state', async () => {
-  const { ref } = await import('vue')
-  return { useAuthState: () => ({ isAuthenticated: ref(true) }) }
-})
 
 enableAutoUnmount(afterEach)
+afterEach(() => vi.unstubAllGlobals())
 
 const mount = async () => {
   const wrapper = renderWithProviders(RadioRecordings)
@@ -130,7 +127,13 @@ describe('RadioRecordings', () => {
     expect(headers).toEqual(['Show', 'Station', 'Recorded', 'Length', 'Actions'])
   })
 
-  it('should name each recording link after its programme, day and time', async () => {
+  const SCREENS = [
+    ['a wide screen', () => {}],
+    ['a phone', onNarrowScreen],
+  ] as const
+
+  it.each(SCREENS)('should name each recording link in full on %s', async (_, use) => {
+    use()
     const link = (await mount()).find('a[href="/radio/2026-10-17"]')
     expect(link.attributes('aria-label')).toBe('Keskpäevatund Sat 17.10 · 11:55–13:05')
   })
@@ -163,22 +166,26 @@ describe('RadioRecordings', () => {
     expect((await mount()).text()).not.toContain('Listen')
   })
 
-  it('should keep the trash above the row link', async () => {
+  it.each(SCREENS)('should keep the trash above the row link on %s', async (_, use) => {
+    use()
     const trash = (await mount()).find('button[aria-label="Delete: Keskpäevatund Sat 17.10"]')
     expect(trash.classes()).toContain('z-10')
   })
 
   it('should give a phone row the cleaned episode length', async () => {
+    onNarrowScreen()
     expect((await mount()).get('[data-testid="radio-recording-row"]').text()).toContain('42 min')
   })
 
   it('should give a phone row the time the recording started', async () => {
+    onNarrowScreen()
     expect((await mount()).get('[data-testid="radio-recording-row"]').text()).toMatch(
       /11:55 ·\s+42 min/
     )
   })
 
   it('should call a phone row without an edit list not cleaned', async () => {
+    onNarrowScreen()
     vi.mocked(radioService.recordings).mockResolvedValue([recording({ editList: null })])
     expect((await mount()).get('[data-testid="radio-recording-row"]').text()).toContain(
       'not cleaned'
@@ -186,6 +193,7 @@ describe('RadioRecordings', () => {
   })
 
   it('should mark a phone row that is still being recorded', async () => {
+    onNarrowScreen()
     const rows = (await mount()).findAll('[data-testid="radio-recording-row"]')
     expect(rows[1]!.text()).toContain('recording · 1 min')
   })
@@ -307,11 +315,12 @@ describe('RadioRecordings', () => {
     ])
   })
 
-  it('should offer no delete for a recording still being recorded', async () => {
+  it.each(SCREENS)('should offer no delete while still recording on %s', async (_, use) => {
+    use()
     const labels = (await mount())
       .findAll('button[aria-label^="Delete"]')
       .map(button => button.attributes('aria-label'))
-    expect(new Set(labels)).toEqual(new Set(['Delete: Keskpäevatund Sat 17.10']))
+    expect(labels).toEqual(['Delete: Keskpäevatund Sat 17.10'])
   })
 
   const aripaev = () =>
@@ -327,6 +336,7 @@ describe('RadioRecordings', () => {
   })
 
   it('should lead the line of a recording on a phone with its station', async () => {
+    onNarrowScreen()
     vi.mocked(radioService.recordings).mockResolvedValue([aripaev()])
     expect((await mount()).find('[data-testid="radio-recording-row"]').text()).toContain(
       'Äripäev · 11:55 ·'

@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page } from '@playwright/test'
+import type { ComponentInternalInstance } from 'vue'
 import { API_ENDPOINTS } from '../../constants/api'
 import { STORAGE_KEYS } from '../../constants/storage-keys'
 import { type TransactionsWithSummaryDto } from '../../models/generated/domain-models'
@@ -78,9 +79,11 @@ const stubInstrumentsWithWindows: RouteStub = async page => {
 }
 
 async function openInstrumentModal(page: Page): Promise<void> {
-  await page.evaluate(() => {
-    document.querySelector<HTMLDialogElement>('#instrumentModal')?.showModal()
-  })
+  await page
+    .getByRole('heading', { name: 'Instruments', exact: true })
+    .evaluate((heading: Element & { __vueParentComponent?: ComponentInternalInstance }) =>
+      heading.__vueParentComponent!.emit('add')
+    )
 }
 
 async function openQuickDates(page: Page): Promise<void> {
@@ -1059,6 +1062,9 @@ test.describe('desktop states', () => {
   test('state empty table', async ({ page }) => {
     await page.route(apiRoute(API_ENDPOINTS.TRANSACTIONS), route =>
       route.fulfill({ json: EMPTY_TRANSACTIONS })
+    )
+    await page.route(apiRoute(API_ENDPOINTS.TRANSACTIONS_PLATFORMS), route =>
+      route.fulfill({ json: [] })
     )
     await openRoute(page, '/transactions')
     await freeze(page)

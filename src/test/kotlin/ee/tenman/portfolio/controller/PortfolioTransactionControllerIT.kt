@@ -15,6 +15,7 @@ import ee.tenman.portfolio.domain.TransactionType
 import ee.tenman.portfolio.dto.TransactionRequestDto
 import ee.tenman.portfolio.repository.InstrumentRepository
 import ee.tenman.portfolio.repository.PortfolioTransactionRepository
+import ee.tenman.portfolio.service.infrastructure.CacheInvalidationService
 import jakarta.annotation.Resource
 import jakarta.servlet.http.Cookie
 import net.datafaker.Faker
@@ -55,6 +56,9 @@ class PortfolioTransactionControllerIT {
 
   @Resource
   private lateinit var objectMapper: ObjectMapper
+
+  @Resource
+  private lateinit var cacheInvalidationService: CacheInvalidationService
 
   private fun randomInstrument() =
     Instrument(
@@ -533,6 +537,44 @@ class PortfolioTransactionControllerIT {
       .andExpect(jsonPath("$.length()").value(2))
       .andExpect(jsonPath("$[0]").value("LHV"))
       .andExpect(jsonPath("$[1]").value("TREZOR"))
+  }
+
+  private fun bought(
+    instrument: Instrument,
+    platform: Platform,
+  ) = PortfolioTransaction(
+    instrument = instrument,
+    transactionType = TransactionType.BUY,
+    quantity = BigDecimal("10"),
+    price = BigDecimal("100"),
+    transactionDate = testDate,
+    platform = platform,
+  )
+
+  @Test
+  fun `should keep the cached platforms when a price changes`() {
+    val instrument = setupInstrument()
+    portfolioTransactionRepository.save(bought(instrument, Platform.LHV))
+    mockMvc.perform(get("/api/transactions/platforms").cookie(DEFAULT_COOKIE))
+    portfolioTransactionRepository.save(bought(instrument, Platform.TREZOR))
+    cacheInvalidationService.evictLivePriceCaches()
+
+    mockMvc
+      .perform(get("/api/transactions/platforms").cookie(DEFAULT_COOKIE))
+      .andExpect(jsonPath("$.length()").value(1))
+  }
+
+  @Test
+  fun `should drop the cached platforms when a transaction is deleted`() {
+    val instrument = setupInstrument()
+    portfolioTransactionRepository.save(bought(instrument, Platform.LHV))
+    val transaction = portfolioTransactionRepository.save(bought(instrument, Platform.TREZOR))
+    mockMvc.perform(get("/api/transactions/platforms").cookie(DEFAULT_COOKIE))
+    mockMvc.perform(delete("/api/transactions/${transaction.id}").cookie(DEFAULT_COOKIE))
+
+    mockMvc
+      .perform(get("/api/transactions/platforms").cookie(DEFAULT_COOKIE))
+      .andExpect(jsonPath("$.length()").value(1))
   }
 
   @Test

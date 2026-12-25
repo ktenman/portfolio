@@ -96,19 +96,20 @@ class RadioScheduleService(
   fun stations(): List<RadioStation> {
     val now = clock.instant()
     val upcoming = radioAiringRepository.findByEndsAtAfterOrderByStartsAt(now)
-    val archive = radioArchiveService.recordings()
-    return radioProperties.stations.map { station(it, upcoming, archive, now) }
+    val takes = radioArchiveService.takes(now.epochSecond)
+    return radioProperties.stations.map { station(it, upcoming, takes, now) }
   }
 
   fun station(station: Station): RadioStation {
     val now = clock.instant()
-    return station(station, radioAiringRepository.findByEndsAtAfterOrderByStartsAt(now), radioArchiveService.recordings(), now)
+    val upcoming = radioAiringRepository.findByEndsAtAfterOrderByStartsAt(now)
+    return station(station, upcoming, radioArchiveService.takes(now.epochSecond), now)
   }
 
   private fun station(
     station: Station,
     upcoming: List<RadioAiring>,
-    archive: List<RecordingSummary>,
+    takes: List<Take>,
     now: Instant,
   ): RadioStation {
     val airings = upcoming.filter { it.station == station }
@@ -116,8 +117,8 @@ class RadioScheduleService(
     val (onAir, next) = airing(airings, captures, now)
     val root = radioProperties.recordings
     val free = root.takeIf(Files::isDirectory)?.let { Files.getFileStore(it).usableSpace }
-    val recordings = archive.filter { it.status.station == station }
-    val last = recordings.firstOrNull { it.status.state != RecordingState.RECORDING }
+    val recordings = takes.filter { it.station == station }
+    val last = recordings.firstOrNull { !it.recording }
     return RadioStation(
       station = station,
       onAir = onAir,
@@ -125,9 +126,9 @@ class RadioScheduleService(
       capture = captures.firstOrNull { it.start > now.epochSecond },
       freeBytes = free,
       hours = free?.div(station.bytesPerHour),
-      recorder = recorder(heartbeat(root, station), recordings.any { it.status.state == RecordingState.RECORDING }, now),
-      last = last?.let { LastRecording(it.programme, (it.status.startedAt + it.status.seconds).toLong()) },
-      format = last?.format,
+      recorder = recorder(heartbeat(root, station), recordings.any { it.recording }, now),
+      last = last?.let { LastRecording(it.programme, it.end) },
+      format = last?.let { radioArchiveService.format(it.name) },
     )
   }
 
@@ -148,7 +149,7 @@ class RadioScheduleService(
     val now = clock.instant()
     val airings = radioAiringRepository.findByEndsAtAfterOrderByStartsAt(now - MISSED_FOR)
     val recorded = recorded(root)
-    val takes = radioArchiveService.recordings().map { it.take(now.epochSecond) }
+    val takes = radioArchiveService.takes(now.epochSecond)
     return radioProperties.stations.associateWith { station ->
       missed(planned(airings, station), recorded, takes.filter { it.station == station }, heartbeat(root, station), now)
     }

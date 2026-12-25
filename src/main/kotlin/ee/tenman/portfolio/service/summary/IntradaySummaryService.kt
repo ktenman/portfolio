@@ -48,9 +48,9 @@ class IntradaySummaryService(
     val days = range.intradayDays(LocalDate.now(clock)) ?: return emptyList()
     val selection = platforms?.distinct()?.sortedBy { it.name }
     val platformKey = platformKey(selection) ?: return intradaySummaryReplayService.getPoints(days, selection.orEmpty())
-    val from = Instant.now(clock).minus(days, ChronoUnit.DAYS)
+    val now = Instant.now(clock)
     return portfolioIntradaySummaryRepository
-      .findBucketed(from, bucketSeconds(days), platformKey)
+      .findBucketed(now.minus(days, ChronoUnit.DAYS), now, bucketSeconds(days), platformKey)
       .map { it.toIntradayPointDto() }
   }
 

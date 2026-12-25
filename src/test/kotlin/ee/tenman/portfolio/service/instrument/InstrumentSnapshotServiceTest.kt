@@ -92,7 +92,7 @@ class InstrumentSnapshotServiceTest {
     val metrics = createMetrics()
 
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(transaction)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(transaction)
     every { investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), any(), any()) } returns metrics
     every { priceChangeService.getPriceChanges(any(), any(), any()) } returns mapOf(1L to PriceChange(BigDecimal("5.00"), 3.5))
 
@@ -111,7 +111,7 @@ class InstrumentSnapshotServiceTest {
     val metrics = createMetrics()
 
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(lhvTransaction, lightyearTransaction)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(lhvTransaction, lightyearTransaction)
     every {
       investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, listOf(lhvTransaction), any(), any())
     } returns metrics
@@ -127,7 +127,7 @@ class InstrumentSnapshotServiceTest {
     val lhvTransaction = createBuyCashFlow(BigDecimal("10"), BigDecimal("100"), testDate, Platform.LHV)
 
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(lhvTransaction)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(lhvTransaction)
 
     val result = instrumentSnapshotService.getAllSnapshots(listOf("LIGHTYEAR"))
 
@@ -139,7 +139,7 @@ class InstrumentSnapshotServiceTest {
     val dates = listOf(testDate.minusDays(1), testDate, testDate.plusDays(1))
     val counted = slot<List<PortfolioTransaction>>()
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns
       dates.map { createBuyCashFlow(BigDecimal("10"), BigDecimal("100"), it) }
     every { investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, capture(counted), any(), any()) } returns
       createMetrics()
@@ -152,7 +152,7 @@ class InstrumentSnapshotServiceTest {
   @Test
   fun `should return instrument snapshot when no transactions and no platform filter`() {
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns emptyList()
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns emptyList()
 
     val result = instrumentSnapshotService.getAllSnapshots()
 
@@ -175,7 +175,7 @@ class InstrumentSnapshotServiceTest {
     )
 
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(transaction)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(transaction)
     every { investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), any(), any()) } returns zeroMetrics
 
     val result = instrumentSnapshotService.getAllSnapshots(listOf("lhv"))
@@ -190,7 +190,7 @@ class InstrumentSnapshotServiceTest {
     val priceChange = PriceChange(BigDecimal("5.00"), 3.5)
 
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(transaction)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(transaction)
     every { investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), any(), any()) } returns metrics
     every { priceChangeService.getPriceChanges(any(), any(), any()) } returns mapOf(1L to priceChange)
 
@@ -206,7 +206,7 @@ class InstrumentSnapshotServiceTest {
     val metrics = createMetrics()
 
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(transaction)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(transaction)
     every { investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), any(), any()) } returns metrics
 
     val result = instrumentSnapshotService.getAllSnapshots()
@@ -220,7 +220,7 @@ class InstrumentSnapshotServiceTest {
     val transaction = createBuyCashFlow(BigDecimal("10"), BigDecimal("100"), testDate.minusYears(3))
 
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(transaction)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(transaction)
     every {
       investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), any(), any())
     } returns createMetricsWithRealizedLoss()
@@ -235,7 +235,7 @@ class InstrumentSnapshotServiceTest {
     val transaction = createBuyCashFlow(BigDecimal("10"), BigDecimal("100"), testDate.minusYears(3))
 
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(transaction)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(transaction)
     every {
       investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), any(), any())
     } returns createMetricsWithRealizedLoss()
@@ -267,7 +267,7 @@ class InstrumentSnapshotServiceTest {
         quantity = BigDecimal("0.1"),
       )
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(buy, sell)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(buy, sell)
     every { investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), any(), any()) } returns metrics
     expect(instrumentSnapshotService.getAllSnapshots(null, TimeRange.MAX)[0].priceChangePercent).toEqual(10.0)
   }
@@ -299,7 +299,7 @@ class InstrumentSnapshotServiceTest {
         quantity = BigDecimal("10"),
       )
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns transactions
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns transactions
     every { investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), any(), any()) } returns metrics
     expect(instrumentSnapshotService.getAllSnapshots(null, TimeRange.MAX)[0].priceChangePercent).toEqual(10.0)
   }
@@ -310,7 +310,7 @@ class InstrumentSnapshotServiceTest {
     val metrics = createMetrics()
 
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(transaction)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(transaction)
     every {
       investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, listOf(transaction), any(), any())
     } returns metrics
@@ -326,7 +326,7 @@ class InstrumentSnapshotServiceTest {
     val metrics = createMetrics()
 
     every { instrumentRepository.findAll() } returns listOf(testInstrument)
-    every { portfolioTransactionRepository.findAllWithInstruments() } returns listOf(transaction)
+    every { portfolioTransactionRepository.findAllNewestFirst() } returns listOf(transaction)
     every { investmentMetricsService.calculateInstrumentMetricsWithProfits(testInstrument, any(), testDate, any()) } returns metrics
 
     instrumentSnapshotService.getAllSnapshots()

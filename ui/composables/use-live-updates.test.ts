@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
-import { defineComponent, h, ref } from 'vue'
+import { defineComponent, h } from 'vue'
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { useLiveUpdates } from './use-live-updates'
 import { renderWithProviders } from '../tests/test-utils'
@@ -7,12 +7,6 @@ import { FakeEventSource } from '../tests/fixtures'
 import { LiveUpdate } from '../models/generated/domain-models'
 
 enableAutoUnmount(afterEach)
-
-const authenticated = ref(true)
-
-vi.mock('./use-auth-state', () => ({
-  useAuthState: () => ({ isAuthenticated: authenticated }),
-}))
 
 vi.stubGlobal('EventSource', FakeEventSource)
 
@@ -57,24 +51,14 @@ describe('useLiveUpdates', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     vi.restoreAllMocks()
     FakeEventSource.instances = []
-    authenticated.value = true
   })
 
   afterEach(() => {
     vi.useRealTimers()
   })
 
-  it('does not open the stream before the user is authenticated', () => {
-    authenticated.value = false
+  it('opens the live-updates stream', () => {
     render()
-    expect(FakeEventSource.instances).toHaveLength(0)
-  })
-
-  it('opens the live-updates stream once the user is authenticated', async () => {
-    authenticated.value = false
-    render()
-    authenticated.value = true
-    await flushPromises()
     expect(stream().url).toBe('/api/live-updates')
   })
 
@@ -141,10 +125,7 @@ describe('useLiveUpdates', () => {
   })
 
   it('does not refresh the radio searches when the stream first opens', async () => {
-    authenticated.value = false
     const invalidate = render()
-    authenticated.value = true
-    await flushPromises()
     await connect()
     expect(invalidate).not.toHaveBeenCalled()
   })

@@ -3,18 +3,16 @@ import { flushPromises } from '@vue/test-utils'
 import { STORAGE_KEYS } from './constants'
 import { SettingName, Theme } from './models/generated/domain-models'
 import { enumService, preferencesService } from './services/api'
-
-const { checkAuth } = vi.hoisted(() => ({ checkAuth: vi.fn() }))
+import { deferred } from './tests/test-utils'
+import { keepSnapshot } from './utils/query-snapshot'
 
 vi.mock('./services/api', () => ({
   enumService: { getAll: vi.fn() },
   preferencesService: { get: vi.fn(), saveSetting: vi.fn() },
 }))
-vi.mock('./composables/use-auth-state', () => ({ useAuthState: () => ({ checkAuth }) }))
-vi.mock('./app.vue', () => ({ default: {} }))
-vi.mock('./router/index', () => ({
-  default: { install: vi.fn(), isReady: () => new Promise(() => {}) },
-}))
+vi.mock('./utils/query-snapshot')
+vi.mock('./app.vue', () => ({ default: { template: '<p>Õnne</p>' } }))
+vi.mock('./router/index', () => ({ default: { install: vi.fn(), isReady: vi.fn() } }))
 
 const start = async () => {
   await import('./main')
@@ -26,6 +24,8 @@ describe('main', () => {
     vi.resetModules()
     vi.clearAllMocks()
     localStorage.clear()
+    document.body.innerHTML = '<div id="app"></div>'
+    vi.mocked(keepSnapshot).mockResolvedValue()
     vi.mocked(preferencesService.get).mockResolvedValue({
       owner: 'õie',
       theme: Theme.DARK,
@@ -43,16 +43,22 @@ describe('main', () => {
     ]).toEqual([1, 'weekly', 'dark'])
   })
 
-  it('should check the sign-in before a page has loaded', async () => {
-    await start()
-
-    expect(checkAuth).toHaveBeenCalledOnce()
-  })
-
   it('should ask for the platform names before a page has loaded', async () => {
     await start()
 
     expect(enumService.getAll).toHaveBeenCalledOnce()
+  })
+
+  it('should show the page once the figures of the last visit are back', async () => {
+    const restored = deferred<void>()
+    vi.mocked(keepSnapshot).mockReturnValue(restored.promise)
+    await start()
+    const before = document.body.textContent
+
+    restored.resolve()
+    await flushPromises()
+
+    expect([before, document.body.textContent]).toEqual(['', 'Õnne'])
   })
 
   it('should keep the browser choices when the server does not answer', async () => {

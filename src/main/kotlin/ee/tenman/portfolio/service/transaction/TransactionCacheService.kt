@@ -1,5 +1,6 @@
 package ee.tenman.portfolio.service.transaction
 
+import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.ONE_DAY_CACHE
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.TRANSACTION_CACHE
 import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.PortfolioTransaction
@@ -14,6 +15,6 @@ class TransactionCacheService(
   @Cacheable(value = [TRANSACTION_CACHE], key = "'transactions'", unless = "#result.isEmpty()")
   fun getAllTransactions(): List<PortfolioTransaction> = portfolioTransactionRepository.findAllNewestFirst()
 
-  @Cacheable(value = [TRANSACTION_CACHE], key = "'platforms'", unless = "#result.isEmpty()")
+  @Cacheable(value = [ONE_DAY_CACHE], key = "'platforms'", unless = "#result.isEmpty()")
   fun getDistinctPlatforms(): List<Platform> = portfolioTransactionRepository.findDistinctPlatforms()
 }

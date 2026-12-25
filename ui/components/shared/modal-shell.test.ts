@@ -134,6 +134,13 @@ describe('ModalShell', () => {
     expect(document.body.style.overflow).toBe('')
   })
 
+  it('closes the native dialog when unmounted while open, so focus goes back', () => {
+    const wrapper = mountShell({ open: true })
+    const dialog = wrapper.find('dialog').element
+    wrapper.unmount()
+    expect(dialog.open).toBe(false)
+  })
+
   it('renders the title into the modal title element', () => {
     const wrapper = mountShell({ open: true })
 

@@ -23,4 +23,5 @@ export const STORAGE_KEYS = {
   BENCHMARK_COMPARE: 'portfolio_benchmark_compare',
   RADIO_DIGEST_OPEN: 'portfolio_radio_digest_open',
   THEME: 'portfolio_theme',
+  PLATFORM_NAMES: 'portfolio_platform_names',
 } as const

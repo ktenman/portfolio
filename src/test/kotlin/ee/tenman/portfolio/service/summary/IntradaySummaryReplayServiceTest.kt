@@ -28,6 +28,8 @@ import ee.tenman.portfolio.testing.fixture.TransactionFixtures.createSellTransac
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.spyk
+import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
@@ -53,6 +55,14 @@ class IntradaySummaryReplayServiceTest {
     val service = service(listOf(price("2026-09-21T12:20:00Z", "110"), price("2026-09-21T12:24:00Z", "130")))
     val points = service.getPoints(1, selection)
     expect(points.map { it.totalValue.toInt() }).toEqual(listOf(1100, 1300, 1300, 1300))
+  }
+
+  @Test
+  fun `should calculate a point again only when a price has moved`() {
+    val calculator = spyk(calculator(clock()))
+    val captures = listOf(price("2026-09-21T12:20:00Z", "110"), price("2026-09-21T12:24:00Z", "130"), price("2026-09-21T12:30:00Z", "130"))
+    service(captures, calculator = calculator).getPoints(1, selection)
+    verify(exactly = 2) { calculator.calculateFromPrepared(any(), any()) }
   }
 
   @Test
@@ -226,6 +236,7 @@ class IntradaySummaryReplayServiceTest {
     trades: List<PortfolioTransaction> = listOf(buy(LocalDate.of(2026, 9, 1))),
     now: String = "2026-09-21T12:34:56Z",
     dailyPrices: List<DailyPricePoint> = emptyList(),
+    calculator: DailySummaryCalculator = calculator(clock(now)),
   ): IntradaySummaryReplayService {
     every { cache.getAllTransactions() } returns trades
     every { instruments.findAllTradedOn(any()) } returns trades.map { it.instrument }.distinctBy { it.id }
@@ -234,7 +245,7 @@ class IntradaySummaryReplayServiceTest {
       requestedTimes.captured.let { times -> times.flatMapIndexed { index, time -> changesAt(selected, times.getOrNull(index - 1), time) } }
     }
     every { daily.buildLatestPriceLookup(any(), any()) } returns PriceLookup(dailyPrices)
-    return IntradaySummaryReplayService(cache, instruments, repository, daily, calculator(clock(now)), clock(now))
+    return IntradaySummaryReplayService(cache, instruments, repository, daily, calculator, clock(now))
   }
 
   private fun changesAt(

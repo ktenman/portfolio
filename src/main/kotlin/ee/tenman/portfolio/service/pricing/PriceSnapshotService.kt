@@ -1,7 +1,6 @@
 package ee.tenman.portfolio.service.pricing
 
 import ee.tenman.portfolio.domain.Instrument
-import ee.tenman.portfolio.domain.PriceSnapshot
 import ee.tenman.portfolio.domain.ProviderName
 import ee.tenman.portfolio.repository.PriceSnapshotRepository
 import org.springframework.stereotype.Service
@@ -55,13 +54,6 @@ class PriceSnapshotService(
     instrumentId: Long,
     providerName: ProviderName,
   ): Boolean = priceSnapshotRepository.existsByInstrumentIdAndProviderName(instrumentId, providerName.name)
-
-  @Transactional(readOnly = true)
-  fun findAllBetween(
-    instrumentIds: Collection<Long>,
-    earliestHour: Instant,
-    latestHour: Instant,
-  ): List<PriceSnapshot> = priceSnapshotRepository.findAllBetween(instrumentIds, earliestHour, latestHour)
 
   fun deleteOlderThan(cutoff: Instant) {
     do {

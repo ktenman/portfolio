@@ -27,7 +27,7 @@ class RadioDayTest {
     now: String,
     airings: List<RadioAiring> = emptyList(),
     vararg shows: RadioProgramme,
-    recordings: List<RecordingSummary> = emptyList(),
+    recordings: List<Take> = emptyList(),
   ): RadioDayService {
     val clock = Clock.fixed(Instant.parse(now), TALLINN)
     val names = programmes(*shows)
@@ -37,7 +37,7 @@ class RadioDayTest {
         every { findAllByExternalIdIn(any()) } returns emptyList()
       },
       names,
-      mockk<RadioArchiveService> { every { recordings() } returns recordings },
+      mockk<RadioArchiveService> { every { takes(any()) } returns recordings },
       RadioScheduleService(names, mockk(), mockk(), RadioProperties(), clock),
       RadioProperties(),
       clock,
@@ -62,28 +62,14 @@ class RadioDayTest {
   private fun held(
     airing: RadioAiring,
     station: Station,
-  ) = RecordingSummary(
+  ) = Take(
     "2026-10-29-1200-sihik",
     "Sihik",
-    RecordingStatus(
-      RecordingState.CAPTURED,
-      airing.startsAt.epochSecond.toDouble(),
-      3600.0 + station.lag.seconds,
-      slot = Slot(airing.startsAt.epochSecond, airing.endsAt.epochSecond),
-      station = station,
-    ),
-    0,
+    airing.startsAt.epochSecond,
+    airing.startsAt.epochSecond + 3600 + station.lag.seconds,
     false,
-    null,
-    null,
-    null,
-    null,
-    null,
-    emptyList(),
-    emptyList(),
-    emptyList(),
-    null,
-    emptyList(),
+    Slot(airing.startsAt.epochSecond, airing.endsAt.epochSecond),
+    station,
   )
 
   private fun rows(day: RadioDay) = (day.day + day.night).flatMap { it.airings }

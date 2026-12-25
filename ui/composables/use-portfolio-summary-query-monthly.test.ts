@@ -9,13 +9,6 @@ import { createCalendarRow as row } from '../tests/fixtures'
 import type { PortfolioSummaryDto } from '../models/generated/domain-models'
 
 vi.mock('../services/api')
-vi.mock('./use-auth-state', () => ({
-  useAuthState: () => ({
-    isAuthenticated: ref(true),
-    isAuthChecking: ref(false),
-    checkAuth: vi.fn().mockResolvedValue(true),
-  }),
-}))
 
 enableAutoUnmount(afterEach)
 

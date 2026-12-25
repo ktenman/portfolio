@@ -1,8 +1,5 @@
 <template>
-  <div v-if="isAuthChecking" class="auth-loading">
-    <div class="auth-spinner"></div>
-  </div>
-  <div v-else class="flex min-h-screen flex-col">
+  <div class="flex min-h-screen flex-col">
     <NavBar />
     <main class="grow">
       <div class="mx-auto w-full max-w-app px-3 py-2">
@@ -37,7 +34,6 @@ import { defineAsyncComponent, onMounted, useTemplateRef } from 'vue'
 import NavBar from './components/nav-bar.vue'
 import ToastContainer from './components/shared/toast-container.vue'
 import { provideConfirm } from './composables/use-confirm'
-import { useAuthState } from './composables/use-auth-state'
 import { useLiveUpdates } from './composables/use-live-updates'
 import { useRadioPlayer } from './composables/use-radio-player'
 
@@ -48,38 +44,12 @@ const RadioMiniPlayer = defineAsyncComponent(
 
 const currentYear = new Date().getFullYear()
 const confirmState = provideConfirm()
-const { isAuthChecking, checkAuth } = useAuthState()
 const audio = useTemplateRef<HTMLAudioElement>('audio')
 const player = useRadioPlayer()
 useLiveUpdates()
 
 onMounted(() => {
-  checkAuth().then(signed => {
-    if (signed) player.recall()
-  })
+  player.recall()
   if (audio.value) player.attach(audio.value)
 })
 </script>
-
-<style scoped>
-.auth-loading {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 100vh;
-  background-color: var(--color-paper);
-}
-.auth-spinner {
-  width: 3rem;
-  height: 3rem;
-  border: 0.25rem solid var(--color-hairline);
-  border-top-color: var(--color-signal-indigo);
-  border-radius: 50%;
-  animation: auth-spin 1s linear infinite;
-}
-@keyframes auth-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-</style>

@@ -9,5 +9,5 @@ import org.springframework.web.filter.ShallowEtagHeaderFilter
 class WebConfiguration {
   @Bean
   fun etagFilter(): FilterRegistrationBean<ShallowEtagHeaderFilter> =
-    FilterRegistrationBean(ShallowEtagHeaderFilter()).apply { addUrlPatterns("/api/poff/*") }
+    FilterRegistrationBean(ShallowEtagHeaderFilter()).apply { addUrlPatterns("/api/poff/*", "/api/etf-breakdown/*") }
 }

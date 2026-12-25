@@ -8,13 +8,6 @@ import { createPortfolioSummaryDto } from '../tests/fixtures'
 import { TimeRange, type PortfolioSummaryDto } from '../models/generated/domain-models'
 
 vi.mock('../services/api')
-vi.mock('./use-auth-state', () => ({
-  useAuthState: () => ({
-    isAuthenticated: ref(true),
-    isAuthChecking: ref(false),
-    checkAuth: vi.fn().mockResolvedValue(true),
-  }),
-}))
 
 enableAutoUnmount(afterEach)
 
@@ -342,7 +335,7 @@ describe('usePortfolioSummaryQuery daily calendar rows', () => {
     ])
   })
 
-  it('does not ask for the older rows again when the window regains focus', async () => {
+  it('does not ask for past days again when the window regains focus', async () => {
     mockHistory([row('2023-06-01')])
     const { queryResult } = setupQuery()
     await flushPromises()
@@ -351,7 +344,19 @@ describe('usePortfolioSummaryQuery daily calendar rows', () => {
     window.dispatchEvent(new Event('visibilitychange'))
     await flushPromises()
 
-    expect([sixMonthCalls().length, maxCalls().length]).toEqual([2, 1])
+    expect([sixMonthCalls().length, maxCalls().length]).toEqual([1, 1])
+  })
+
+  it('asks for the six-month rows again on focus once they are five minutes old', async () => {
+    setupQuery()
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(FIVE_MINUTES)
+    const before = sixMonthCalls().length
+
+    window.dispatchEvent(new Event('visibilitychange'))
+    await flushPromises()
+
+    expect([before, sixMonthCalls().length]).toEqual([1, 2])
   })
 
   it('does not ask for the older rows again when the six-month rows are asked again', async () => {

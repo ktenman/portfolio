@@ -9,6 +9,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
+import kotlin.concurrent.thread
 
 @Service
 class RadioSearchService(
@@ -25,7 +26,9 @@ class RadioSearchService(
 
   @EventListener(ApplicationReadyEvent::class)
   fun warm() {
-    runCatching { recordings() }.onFailure { log.warn("Cannot warm the radio search index", it) }
+    thread(isDaemon = true, name = "radio-search") {
+      runCatching { recordings() }.onFailure { log.warn("Cannot warm the radio search index", it) }
+    }
   }
 
   @Synchronized

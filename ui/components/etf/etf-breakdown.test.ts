@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableAutoUnmount, mount, flushPromises } from '@vue/test-utils'
+import { config, enableAutoUnmount, mount, flushPromises } from '@vue/test-utils'
+import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import type { VueWrapper } from '@vue/test-utils'
 import EtfBreakdown from './etf-breakdown.vue'
 import EtfBreakdownStats from './etf-breakdown-stats.vue'
@@ -90,6 +91,7 @@ describe('etf-breakdown', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     localStorage.clear()
+    config.global.plugins = [[VueQueryPlugin, { queryClient: new QueryClient() }]]
     vi.mocked(instrumentsService.getAll).mockResolvedValue({
       instruments: [mockInstrument],
       portfolioXirr: null,

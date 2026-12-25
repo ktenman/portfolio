@@ -1,7 +1,6 @@
 import { computed, watch } from 'vue'
 import { useDocumentVisibility, useEventListener, useEventSource, useTimeoutFn } from '@vueuse/core'
 import { useQueryClient, type InvalidateQueryFilters } from '@tanstack/vue-query'
-import { useAuthState } from './use-auth-state'
 import { liveUpdatesService } from '../services/api'
 import { LiveUpdate } from '../models/generated/domain-models'
 
@@ -30,12 +29,9 @@ const QUERIES: Record<LiveUpdate, InvalidateQueryFilters[]> = {
 
 export function useLiveUpdates() {
   const queryClient = useQueryClient()
-  const { isAuthenticated } = useAuthState()
   const visibility = useDocumentVisibility()
   const url = computed(() =>
-    isAuthenticated.value && visibility.value === 'visible'
-      ? liveUpdatesService.streamUrl
-      : undefined
+    visibility.value === 'visible' ? liveUpdatesService.streamUrl : undefined
   )
   const { eventSource, error, open, status } = useEventSource(url)
   const { start: retry } = useTimeoutFn(open, RETRY_DELAY, { immediate: false })

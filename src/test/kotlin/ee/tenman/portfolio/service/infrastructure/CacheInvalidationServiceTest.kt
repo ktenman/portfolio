@@ -64,6 +64,7 @@ class CacheInvalidationServiceTest {
     verify { cache(SUMMARY_CACHE).clear() }
     verify { cache(PLATFORM_SUMMARY_CACHE).clear() }
     verify { cache(ONE_DAY_CACHE).evict("xirr-v3") }
+    verify { cache(ONE_DAY_CACHE).evict("platforms") }
   }
 
   @Test
@@ -80,6 +81,13 @@ class CacheInvalidationServiceTest {
     cacheInvalidationService.evictLivePriceCaches()
 
     verify(exactly = 0) { cache(PLATFORM_SUMMARY_CACHE).clear() }
+  }
+
+  @Test
+  fun `evictLivePriceCaches should keep the platform names`() {
+    cacheInvalidationService.evictLivePriceCaches()
+
+    verify(exactly = 0) { cache(ONE_DAY_CACHE).evict("platforms") }
   }
 
   @Test

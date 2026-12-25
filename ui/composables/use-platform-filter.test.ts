@@ -246,6 +246,14 @@ describe('usePlatformFilter', () => {
     expect(selectedPlatforms.value).toEqual(['LIGHTYEAR', 'TRADING212'])
   })
 
+  it('should offer the last known platforms before they load', async () => {
+    await setup(['LIGHTYEAR', 'TRADING212'])
+
+    const { options } = await setup([])
+
+    expect(options.value).toEqual(['LIGHTYEAR', 'TRADING212'])
+  })
+
   it('should keep the same array when the available platforms reload unchanged', async () => {
     const { platforms, selectedPlatforms } = await setup(['LIGHTYEAR', 'TRADING212'])
     const before = selectedPlatforms.value

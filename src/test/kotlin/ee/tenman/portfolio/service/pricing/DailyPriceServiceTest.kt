@@ -3,7 +3,6 @@ package ee.tenman.portfolio.service.pricing
 import ch.tutteli.atrium.api.fluent.en_GB.notToEqualNull
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.fluent.en_GB.toEqualNumerically
-import ch.tutteli.atrium.api.fluent.en_GB.toHaveSize
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.domain.DailyPrice
 import ee.tenman.portfolio.domain.DailyPricePoint
@@ -144,23 +143,6 @@ class DailyPriceServiceTest {
     val result = dailyPriceService.findLastDailyPrice(testInstrument, testDate)
 
     expect(result).toEqual(null)
-  }
-
-  @Test
-  fun `should findAllByInstrument returns all prices for instrument`() {
-    val prices =
-      listOf(
-        createDailyPrice(closePrice = BigDecimal("100.00")),
-        createDailyPrice(closePrice = BigDecimal("110.00")),
-        createDailyPrice(closePrice = BigDecimal("120.00")),
-      )
-
-    every { dailyPriceRepository.findAllByInstrument(testInstrument) } returns prices
-
-    val result = dailyPriceService.findAllByInstrument(testInstrument)
-
-    expect(result).toHaveSize(3)
-    expect(result).toEqual(prices)
   }
 
   @Test

@@ -40,7 +40,12 @@
                 <radio-icon v-if="theme === option.value" name="check" class="ml-auto text-brass" />
               </button>
             </div>
-            <form v-if="hosted && buildInfo" method="post" action="/logout">
+            <form
+              v-if="hosted && buildInfo"
+              method="post"
+              action="/logout"
+              @submit.prevent="logOut"
+            >
               <button class="nav-glyph" type="submit" aria-label="Log out" title="Log out">
                 <radio-icon name="logout" />
               </button>
@@ -59,6 +64,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { useTheme, type ThemeChoice } from '../composables/use-theme'
 import { poffService, utilityService } from '../services/api'
 import { revealInRow } from '../utils/dom'
+import { forgetSnapshot } from '../utils/query-snapshot'
 import RadioIcon from './radio/radio-icon.vue'
 
 const routes = [
@@ -109,6 +115,12 @@ watch(
   },
   { immediate: true }
 )
+
+const logOut = async (event: Event) => {
+  const form = event.target as HTMLFormElement
+  await forgetSnapshot()
+  form.submit()
+}
 
 function formatDate(dateString: string): string {
   if (!dateString || dateString === 'unknown') return 'unknown'

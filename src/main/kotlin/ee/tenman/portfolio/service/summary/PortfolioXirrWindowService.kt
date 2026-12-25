@@ -5,9 +5,9 @@ import ee.tenman.portfolio.domain.PortfolioTransaction
 import ee.tenman.portfolio.dto.XirrWindowDto
 import ee.tenman.portfolio.dto.XirrWindowsDto
 import ee.tenman.portfolio.repository.PortfolioDailySummaryRepository
-import ee.tenman.portfolio.repository.PortfolioTransactionRepository
 import ee.tenman.portfolio.service.calculation.XirrCalculationService
 import ee.tenman.portfolio.service.calculation.xirr.CashFlow
+import ee.tenman.portfolio.service.transaction.TransactionService
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -19,7 +19,7 @@ import java.time.temporal.ChronoUnit
 @Service
 class PortfolioXirrWindowService(
   private val summaryRepository: PortfolioDailySummaryRepository,
-  private val transactionRepository: PortfolioTransactionRepository,
+  private val transactionService: TransactionService,
   private val summaryService: SummaryService,
   private val xirrCalculationService: XirrCalculationService,
   private val clock: Clock,
@@ -28,7 +28,8 @@ class PortfolioXirrWindowService(
   fun calculate(platforms: List<Platform>?): XirrWindowsDto {
     val today = LocalDate.now(clock)
     val currentValue = lookupCurrentTotalValue(platforms, today)
-    val rows = XirrWindowDefinition.entries.map { window -> calculateWindow(window, today, currentValue, platforms) }
+    val transactions = transactionService.getAllTransactions(platforms?.map { it.name })
+    val rows = XirrWindowDefinition.entries.map { window -> calculateWindow(window, today, currentValue, platforms, transactions) }
     return XirrWindowsDto(rows)
   }
 
@@ -37,6 +38,7 @@ class PortfolioXirrWindowService(
     today: LocalDate,
     currentValue: BigDecimal,
     platforms: List<Platform>?,
+    transactions: List<PortfolioTransaction>,
   ): XirrWindowDto {
     val targetStart = window.start(today)
     val opening = lookupOpening(platforms, targetStart) ?: return notAvailable(window.label)
@@ -44,7 +46,7 @@ class PortfolioXirrWindowService(
     if (elapsed < MIN_DAYS || currentValue <= BigDecimal.ZERO || opening.totalValue <= BigDecimal.ZERO) {
       return notAvailable(window.label)
     }
-    val cashFlows = buildCashFlows(opening.entryDate, today, opening.totalValue, currentValue, platforms)
+    val cashFlows = buildCashFlows(opening.entryDate, today, opening.totalValue, currentValue, transactions)
     val xirr = xirrCalculationService.calculateAdjustedXirr(cashFlows, today)
     return XirrWindowDto(
       period = window.label,
@@ -58,9 +60,9 @@ class PortfolioXirrWindowService(
     toDate: LocalDate,
     openingValue: BigDecimal,
     closingValue: BigDecimal,
-    platforms: List<Platform>?,
+    transactions: List<PortfolioTransaction>,
   ): List<CashFlow> {
-    val transactionsInWindow = lookupTransactions(platforms, fromDate.plusDays(1), toDate)
+    val transactionsInWindow = transactions.filter { it.transactionDate > fromDate && it.transactionDate <= toDate }
     val opening = CashFlow(-openingValue.toDouble(), fromDate)
     val realFlows = transactionsInWindow.map(xirrCalculationService::convertToCashFlow)
     val closing = CashFlow(closingValue.toDouble(), toDate)
@@ -88,15 +90,6 @@ class PortfolioXirrWindowService(
     val summary = summaryService.getSummaryForPlatformsOnDate(platforms, targetStart)
     if (summary.totalValue <= BigDecimal.ZERO) return null
     return XirrWindowOpeningPoint(targetStart, summary.totalValue)
-  }
-
-  private fun lookupTransactions(
-    platforms: List<Platform>?,
-    fromDate: LocalDate,
-    toDate: LocalDate,
-  ): List<PortfolioTransaction> {
-    if (platforms == null) return transactionRepository.findAllByDateRangeWithInstruments(fromDate, toDate)
-    return transactionRepository.findAllByPlatformsAndDateRangeWithInstruments(platforms, fromDate, toDate)
   }
 
   private fun notAvailable(label: String) = XirrWindowDto(period = label, fromDate = null, xirr = null)

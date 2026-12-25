@@ -1,6 +1,6 @@
 package ee.tenman.portfolio.service.summary
 
-import ee.tenman.portfolio.domain.Instrument
+import ee.tenman.portfolio.domain.DailyPricePoint
 import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.dto.AnnualWindowDto
 import ee.tenman.portfolio.dto.AnnualWindowsDto
@@ -34,27 +34,38 @@ class PortfolioAnnualWindowService(
     if (held.isEmpty() || totalCurrentValue <= BigDecimal.ZERO) {
       return AnnualWindowsDto(windows.map { notAvailable(it.label) })
     }
-    val rows = windows.map { window -> calculateWindow(window, today, held, totalCurrentValue) }
+    val prices = findOpeningPrices(held, today)
+    val rows = windows.map { window -> calculateWindow(window, today, held, totalCurrentValue, prices) }
     return AnnualWindowsDto(rows)
   }
+
+  private fun findOpeningPrices(
+    held: List<InstrumentSnapshot>,
+    today: LocalDate,
+  ): Map<Long, List<DailyPricePoint>> =
+    dailyPriceRepository
+      .findLatestPricePointsOnDates(held.map { it.instrument.id }, XirrWindowDefinition.entries.map { it.start(today) })
+      .groupBy { it.instrumentId }
 
   private fun calculateWindow(
     window: XirrWindowDefinition,
     today: LocalDate,
     held: List<InstrumentSnapshot>,
     totalCurrentValue: BigDecimal,
+    prices: Map<Long, List<DailyPricePoint>>,
   ): AnnualWindowDto {
     val targetStart = window.start(today)
     val perInstrument =
       held.mapNotNull { snapshot ->
-        priceForOpening(snapshot.instrument, targetStart)?.let { (date, price) ->
-          AnnualOpeningQuote(snapshot, date, price)
-        }
+        prices[snapshot.instrument.id]
+          .orEmpty()
+          .filter { it.entryDate <= targetStart }
+          .maxByOrNull { it.entryDate }
+          ?.let { AnnualOpeningQuote(snapshot, it.entryDate, it.closePrice) }
       }
     val effectiveStart = perInstrument.maxOfOrNull { it.priceDate }
     if (perInstrument.size != held.size ||
       effectiveStart == null ||
-      effectiveStart.isAfter(targetStart) ||
       !effectiveStart.isBefore(today)
     ) {
       return notAvailable(window.label)
@@ -75,17 +86,6 @@ class PortfolioAnnualWindowService(
       fromDate = effectiveStart,
       annualReturn = BigDecimal(annualized).setScale(SCALE, RoundingMode.HALF_UP),
     )
-  }
-
-  private fun priceForOpening(
-    instrument: Instrument,
-    targetStart: LocalDate,
-  ): Pair<LocalDate, BigDecimal>? {
-    val onOrBefore =
-      dailyPriceRepository.findFirstByInstrumentAndEntryDateLessThanEqualOrderByEntryDateDesc(instrument, targetStart)
-    if (onOrBefore != null) return onOrBefore.entryDate to onOrBefore.closePrice
-    val earliest = dailyPriceRepository.findFirstByInstrumentOrderByEntryDateAsc(instrument) ?: return null
-    return earliest.entryDate to earliest.closePrice
   }
 
   private fun notAvailable(label: String) = AnnualWindowDto(period = label, fromDate = null, annualReturn = null)

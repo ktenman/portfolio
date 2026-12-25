@@ -57,6 +57,15 @@ data class EtfHoldingBreakdownDto(
   }
 }
 
+data class BenchmarkHoldingDto(
+  val holdingName: String,
+  val percentageOfTotal: BigDecimal,
+  val holdingSector: String?,
+  val holdingIndustry: String?,
+  val holdingCountryCode: String?,
+  val holdingCountryName: String?,
+)
+
 data class HoldingData(
   val name: String,
   val ticker: String?,

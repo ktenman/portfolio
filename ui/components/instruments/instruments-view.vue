@@ -84,6 +84,7 @@
 
     <template #modals>
       <instrument-modal
+        v-if="isInstrumentModalOpen"
         v-model:open="isInstrumentModalOpen"
         :instrument="selectedItem || {}"
         @save="onSave"
@@ -95,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { useLocalStorage } from '@vueuse/core'
 import { useRoute } from 'vue-router'
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/vue-query'
@@ -103,20 +104,21 @@ import { useSetting } from '../../composables/use-setting'
 import { useToast } from '../../composables/use-toast'
 import { usePriceChangePeriod } from '../../composables/use-time-range'
 import { useSortableTable } from '../../composables/use-sortable-table'
-import { useAuthState } from '../../composables/use-auth-state'
 import { usePlatformFilter } from '../../composables/use-platform-filter'
+import { useTransactionPlatforms } from '../../composables/use-transaction-platforms'
 import CrudLayout from '../shared/crud-layout.vue'
 import PlatformFilter from '../shared/platform-filter.vue'
 import FilterToggle from '../shared/filter-toggle.vue'
 import InstrumentHeatmap from './instrument-heatmap.vue'
 import InstrumentPeriodPicker from './instrument-period-picker.vue'
 import InstrumentTable from './instrument-table.vue'
-import InstrumentModal from './instrument-modal.vue'
 import XirrWindowsModal from './xirr-windows-modal.vue'
 import AnnualWindowsModal from './annual-windows-modal.vue'
 import { instrumentsService, portfolioSummaryService } from '../../services/api'
 import { InstrumentDto, SettingName } from '../../models/generated/domain-models'
 import { STORAGE_KEYS } from '../../constants'
+
+const InstrumentModal = defineAsyncComponent(() => import('./instrument-modal.vue'))
 
 type InstrumentsView = 'table' | 'heatmap'
 
@@ -138,23 +140,17 @@ const isAnnualWindowsModalOpen = ref(false)
 const selectedPeriod = usePriceChangePeriod()
 const queryClient = useQueryClient()
 const toast = useToast()
-const { isAuthenticated } = useAuthState()
 
-const { data: allInstruments } = useQuery({
-  queryKey: ['instruments-all'],
-  queryFn: () => instrumentsService.getAll(),
-  enabled: isAuthenticated,
-})
-
-const availablePlatforms = computed(() => {
-  const held = allInstruments.value?.instruments.filter(
-    instrument => Number(instrument.totalInvestment) > 0 || Number(instrument.quantity) > 0
-  )
-  return [...new Set(held?.flatMap(instrument => instrument.platforms ?? []))].sort()
-})
-
-const { selectedPlatforms, activePlatforms, togglePlatform, toggleAllPlatforms } =
-  usePlatformFilter(SettingName.INSTRUMENT_PLATFORMS, availablePlatforms)
+const {
+  options: availablePlatforms,
+  selectedPlatforms,
+  activePlatforms,
+  togglePlatform,
+  toggleAllPlatforms,
+} = usePlatformFilter(
+  SettingName.INSTRUMENT_PLATFORMS,
+  useTransactionPlatforms().availablePlatforms
+)
 
 const {
   data: rawItems,
@@ -164,7 +160,6 @@ const {
 } = useQuery({
   queryKey: computed(() => ['instruments', activePlatforms.value, selectedPeriod.value]),
   queryFn: () => instrumentsService.getAll(activePlatforms.value, selectedPeriod.value),
-  enabled: isAuthenticated,
 })
 
 const { data: rangeChange } = useQuery({
@@ -177,7 +172,6 @@ const { data: rangeChange } = useQuery({
   queryFn: () =>
     portfolioSummaryService.getRangeChange(selectedPeriod.value, activePlatforms.value),
   placeholderData: keepPreviousData,
-  enabled: isAuthenticated,
 })
 
 const filteredItems = computed(() => {

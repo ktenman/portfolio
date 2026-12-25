@@ -20,8 +20,6 @@ interface DailyPriceRepository :
     endDate: LocalDate,
   ): DailyPrice?
 
-  fun findAllByInstrument(instrument: Instrument): List<DailyPrice>
-
   @Query(
     """
     SELECT new ee.tenman.portfolio.domain.DailyPricePoint(dp.instrument.id, dp.entryDate, dp.closePrice)
@@ -42,13 +40,6 @@ interface DailyPriceRepository :
     instrument: Instrument,
     entryDate: LocalDate,
   ): DailyPrice?
-
-  fun findFirstByInstrumentAndEntryDateLessThanEqualOrderByEntryDateDesc(
-    instrument: Instrument,
-    entryDate: LocalDate,
-  ): DailyPrice?
-
-  fun findFirstByInstrumentOrderByEntryDateAsc(instrument: Instrument): DailyPrice?
 
   fun existsByInstrument(instrument: Instrument): Boolean
 

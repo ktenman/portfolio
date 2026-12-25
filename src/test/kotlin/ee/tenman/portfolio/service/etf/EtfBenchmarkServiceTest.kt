@@ -62,10 +62,11 @@ class EtfBenchmarkServiceTest {
 
   @Test
   fun `should key merged share classes on the heaviest holding when rows arrive lightest first`() {
-    val heavy = createHolding(1L, "GOOGL", "Alphabet Inc.")
-    stubPositions(position(createHolding(2L, "GOOG", "Alphabet Inc."), BigDecimal("0.8000")), position(heavy, BigDecimal("1.2000")))
+    val heavy = createHolding(1L, "GOOGL", "Alphabet Inc.").apply { countryName = "Ameerika Ühendriigid" }
+    val light = createHolding(2L, "GOOG", "Alphabet Inc.").apply { countryName = "Iirimaa" }
+    stubPositions(position(light, BigDecimal("0.8000")), position(heavy, BigDecimal("1.2000")))
     val result = etfBenchmarkService.getBenchmarkHoldings("VWCE:GER:EUR")
-    expect(result.single().holdingUuid).toEqual(heavy.uuid)
+    expect(result.single().holdingCountryName).toEqual("Ameerika Ühendriigid")
   }
 
   @Test
@@ -81,24 +82,6 @@ class EtfBenchmarkServiceTest {
     val result = etfBenchmarkService.getBenchmarkHoldings("VWCE:GER:EUR")
 
     expect(result.single().holdingCountryName).toEqual("Switzerland")
-  }
-
-  @Test
-  fun `should name the benchmark fund as the only source of every row`() {
-    stubPositions(position(createHolding(1L, "NVDA", "NVIDIA Corporation"), BigDecimal("4.5000")))
-
-    val result = etfBenchmarkService.getBenchmarkHoldings("VWCE:GER:EUR")
-
-    expect(result.single().inEtfs).toEqual("VWCE:GER:EUR")
-  }
-
-  @Test
-  fun `should carry no portfolio value on a benchmark row`() {
-    stubPositions(position(createHolding(1L, "NVDA", "NVIDIA Corporation"), BigDecimal("4.5000")))
-
-    val result = etfBenchmarkService.getBenchmarkHoldings("VWCE:GER:EUR")
-
-    expect(result.single().totalValueEur).toEqualNumerically(BigDecimal.ZERO)
   }
 
   @Test

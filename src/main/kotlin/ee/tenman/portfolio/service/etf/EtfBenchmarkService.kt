@@ -1,6 +1,6 @@
 package ee.tenman.portfolio.service.etf
 
-import ee.tenman.portfolio.dto.EtfHoldingBreakdownDto
+import ee.tenman.portfolio.dto.BenchmarkHoldingDto
 import ee.tenman.portfolio.model.holding.HoldingKey
 import ee.tenman.portfolio.model.holding.HoldingValue
 import ee.tenman.portfolio.model.holding.toHoldingData
@@ -22,7 +22,7 @@ class EtfBenchmarkService(
   private val log = LoggerFactory.getLogger(javaClass)
 
   @Transactional(readOnly = true)
-  fun getBenchmarkHoldings(symbol: String): List<EtfHoldingBreakdownDto> {
+  fun getBenchmarkHoldings(symbol: String): List<BenchmarkHoldingDto> {
     val benchmark = instrumentRepository.findBySymbol(symbol).orElse(null)
     if (benchmark == null) {
       log.warn("Benchmark instrument not found for symbol ${LogSanitizerUtil.sanitize(symbol)}")
@@ -44,30 +44,23 @@ class EtfBenchmarkService(
     val capturedWeight = holdings.values.sumOf { it.totalValue }
     log.info("Benchmark ${LogSanitizerUtil.sanitize(symbol)} captures $capturedWeight% of fund weight across ${holdings.size} holdings")
     return holdings
-      .map { (key, value) -> toBreakdownDto(key, value, capturedWeight, symbol) }
+      .map { (key, value) -> toBenchmarkDto(key, value, capturedWeight) }
       .sortedByDescending { it.percentageOfTotal }
   }
 
-  private fun toBreakdownDto(
+  private fun toBenchmarkDto(
     key: HoldingKey,
     value: HoldingValue,
     capturedWeight: BigDecimal,
-    symbol: String,
-  ) = EtfHoldingBreakdownDto(
-    holdingUuid = key.holdingUuid,
-    holdingTicker = key.ticker,
+  ) = BenchmarkHoldingDto(
     holdingName = key.name,
     percentageOfTotal =
       value.totalValue
         .multiply(BigDecimal(100))
         .divide(capturedWeight, 4, RoundingMode.HALF_UP),
-    totalValueEur = BigDecimal.ZERO,
     holdingSector = key.sector,
     holdingIndustry = key.industry,
     holdingCountryCode = key.countryCode,
     holdingCountryName = key.countryName,
-    inEtfs = symbol,
-    numEtfs = 1,
-    platforms = "",
   )
 }

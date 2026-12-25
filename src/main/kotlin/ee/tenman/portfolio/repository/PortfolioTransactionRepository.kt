@@ -11,9 +11,6 @@ import java.time.LocalDate
 interface PortfolioTransactionRepository :
   JpaRepository<PortfolioTransaction, Long>,
   PortfolioTransactionQueries {
-  @Query("SELECT pt FROM PortfolioTransaction pt JOIN FETCH pt.instrument ORDER BY pt.transactionDate DESC, pt.id DESC")
-  fun findAllWithInstruments(): List<PortfolioTransaction>
-
   fun findAllByInstrumentIdAndPlatformOrderByTransactionDate(
     instrumentId: Long,
     platform: Platform,

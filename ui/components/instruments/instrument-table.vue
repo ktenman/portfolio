@@ -11,80 +11,85 @@
     :on-sort="onSort"
   >
     <template #footer>
-      <tr
-        v-if="instruments.length > 0"
-        class="table-footer-totals hidden! md:table-row!"
-        data-testid="instruments-totals-row"
-      >
-        <td class="font-bold">Total</td>
-        <td></td>
-        <td></td>
-        <td class="font-bold whitespace-nowrap text-right!">
-          <span :class="getTotalsChangeClass('totalValue')">
-            {{ formatCurrencyWithSign(animatedTotalValue, 'EUR') }}
-          </span>
-        </td>
-        <td class="font-bold whitespace-nowrap hidden! md:table-cell! text-right!">
-          {{ formatCurrencyWithSign(totalInvested, 'EUR') }}
-        </td>
-        <td class="font-bold whitespace-nowrap profit-column text-right!">
-          <span :class="[getProfitClass(totalProfit), getTotalsChangeClass('totalProfit')]">
-            {{ formatSignedCurrency(animatedTotalProfit, 'EUR') }}
-          </span>
-        </td>
-        <td class="font-bold whitespace-nowrap unrealized-column text-right!">
-          <span
-            :class="[
-              getProfitClass(totalUnrealizedProfit),
-              getTotalsChangeClass('totalUnrealizedProfit'),
-            ]"
-          >
-            {{ formatSignedCurrency(animatedTotalUnrealizedProfit, 'EUR') }}
-          </span>
-        </td>
-        <td
-          class="font-bold whitespace-nowrap hidden! lg:table-cell! price-change-column text-right!"
+      <render-scope>
+        <tr
+          v-if="instruments.length > 0"
+          class="table-footer-totals hidden! md:table-row!"
+          data-testid="instruments-totals-row"
         >
-          <span
-            :class="[getProfitClass(totalChangeAmount), getTotalsChangeClass('totalChangeAmount')]"
+          <td class="font-bold">Total</td>
+          <td></td>
+          <td></td>
+          <td class="font-bold whitespace-nowrap text-right!">
+            <span :class="getTotalsChangeClass('totalValue')">
+              {{ formatCurrencyWithSign(animatedTotalValue, 'EUR') }}
+            </span>
+          </td>
+          <td class="font-bold whitespace-nowrap hidden! md:table-cell! text-right!">
+            {{ formatCurrencyWithSign(totalInvested, 'EUR') }}
+          </td>
+          <td class="font-bold whitespace-nowrap profit-column text-right!">
+            <span :class="[getProfitClass(totalProfit), getTotalsChangeClass('totalProfit')]">
+              {{ formatSignedCurrency(animatedTotalProfit, 'EUR') }}
+            </span>
+          </td>
+          <td class="font-bold whitespace-nowrap unrealized-column text-right!">
+            <span
+              :class="[
+                getProfitClass(totalUnrealizedProfit),
+                getTotalsChangeClass('totalUnrealizedProfit'),
+              ]"
+            >
+              {{ formatSignedCurrency(animatedTotalUnrealizedProfit, 'EUR') }}
+            </span>
+          </td>
+          <td
+            class="font-bold whitespace-nowrap hidden! lg:table-cell! price-change-column text-right!"
           >
-            {{ totalChangeLabel }}
-          </span>
-        </td>
-        <td class="font-bold whitespace-nowrap text-right!">
-          <button
-            type="button"
-            class="xirr-trigger"
-            :class="getTotalsChangeClass('totalXirr')"
-            :disabled="totalXirr === null"
-            :title="
-              totalXirr === null ? '' : 'Show XIRR over 1M / 3M / 6M / YTD / 1Y / 2Y / 3Y / 5Y'
-            "
-            @click="emit('show-xirr-windows')"
-          >
-            {{ totalXirr === null ? 'N/A' : formatPercentageFromDecimal(animatedTotalXirr) }}
-          </button>
-        </td>
-        <td class="font-bold whitespace-nowrap hidden! xl:table-cell! text-right!">
-          <button
-            type="button"
-            class="xirr-trigger"
-            :disabled="totalAnnualReturn === null"
-            :title="
-              totalAnnualReturn === null
-                ? ''
-                : 'Show buy-and-hold annualized return over 1M / 3M / 6M / YTD / 1Y / 2Y / 3Y / 5Y'
-            "
-            @click="emit('show-annual-windows')"
-          >
-            {{ totalAnnualReturn === null ? '-' : formatAnnualReturn(animatedTotalAnnualReturn) }}
-          </button>
-        </td>
-        <td class="font-bold whitespace-nowrap hidden! xl:table-cell! text-right!">100.00%</td>
-        <td class="font-bold whitespace-nowrap hidden! xl:table-cell! text-right!">
-          {{ formatTer(totalTer) }}
-        </td>
-      </tr>
+            <span
+              :class="[
+                getProfitClass(totalChangeAmount),
+                getTotalsChangeClass('totalChangeAmount'),
+              ]"
+            >
+              {{ totalChangeLabel }}
+            </span>
+          </td>
+          <td class="font-bold whitespace-nowrap text-right!">
+            <button
+              type="button"
+              class="xirr-trigger"
+              :class="getTotalsChangeClass('totalXirr')"
+              :disabled="totalXirr === null"
+              :title="
+                totalXirr === null ? '' : 'Show XIRR over 1M / 3M / 6M / YTD / 1Y / 2Y / 3Y / 5Y'
+              "
+              @click="emit('show-xirr-windows')"
+            >
+              {{ totalXirr === null ? 'N/A' : formatPercentageFromDecimal(animatedTotalXirr) }}
+            </button>
+          </td>
+          <td class="font-bold whitespace-nowrap hidden! xl:table-cell! text-right!">
+            <button
+              type="button"
+              class="xirr-trigger"
+              :disabled="totalAnnualReturn === null"
+              :title="
+                totalAnnualReturn === null
+                  ? ''
+                  : 'Show buy-and-hold annualized return over 1M / 3M / 6M / YTD / 1Y / 2Y / 3Y / 5Y'
+              "
+              @click="emit('show-annual-windows')"
+            >
+              {{ totalAnnualReturn === null ? '-' : formatAnnualReturn(animatedTotalAnnualReturn) }}
+            </button>
+          </td>
+          <td class="font-bold whitespace-nowrap hidden! xl:table-cell! text-right!">100.00%</td>
+          <td class="font-bold whitespace-nowrap hidden! xl:table-cell! text-right!">
+            {{ formatTer(totalTer) }}
+          </td>
+        </tr>
+      </render-scope>
     </template>
     <template #mobile-card="{ item }">
       <div class="mobile-instrument-card">
@@ -162,84 +167,88 @@
     </template>
 
     <template #mobile-footer>
-      <div v-if="instruments.length > 0" class="mobile-totals-card">
-        <div class="totals-header">
-          <h6 class="totals-title">TOTAL</h6>
+      <render-scope>
+        <div v-if="instruments.length > 0" class="mobile-totals-card">
+          <div class="totals-header">
+            <h6 class="totals-title">TOTAL</h6>
+          </div>
+          <hr class="totals-divider" />
+          <div class="totals-content">
+            <div class="total-item">
+              <span class="total-label">VALUE</span>
+              <span class="total-value" :class="getTotalsChangeClass('totalValue')">
+                {{ formatCurrencyWithSign(animatedTotalValue, 'EUR') }}
+              </span>
+            </div>
+            <div class="total-item">
+              <span class="total-label">INVESTED</span>
+              <span class="total-value">{{ formatCurrencyWithSign(totalInvested, 'EUR') }}</span>
+            </div>
+            <div class="total-item total-profit-item">
+              <span class="total-label">PROFIT</span>
+              <span
+                class="total-value"
+                :class="[getProfitClass(totalProfit), getTotalsChangeClass('totalProfit')]"
+              >
+                {{ formatSignedCurrency(animatedTotalProfit, 'EUR') }}
+              </span>
+            </div>
+            <div class="total-item total-unrealized-item">
+              <span class="total-label">UNREALIZED</span>
+              <span
+                class="total-value"
+                :class="[
+                  getProfitClass(totalUnrealizedProfit),
+                  getTotalsChangeClass('totalUnrealizedProfit'),
+                ]"
+              >
+                {{ formatSignedCurrency(animatedTotalUnrealizedProfit, 'EUR') }}
+              </span>
+            </div>
+            <div class="total-item total-price-change-item">
+              <span class="total-label">{{ selectedPeriod }}</span>
+              <span
+                class="total-value"
+                :class="[
+                  getProfitClass(totalChangeAmount),
+                  getTotalsChangeClass('totalChangeAmount'),
+                ]"
+              >
+                {{ totalChangeLabel }}
+              </span>
+            </div>
+            <div class="total-item">
+              <span class="total-label">XIRR</span>
+              <button
+                type="button"
+                class="total-value xirr-trigger-mobile"
+                :class="getTotalsChangeClass('totalXirr')"
+                :disabled="totalXirr === null"
+                @click="emit('show-xirr-windows')"
+              >
+                {{ totalXirr === null ? 'N/A' : formatPercentageFromDecimal(animatedTotalXirr) }}
+              </button>
+            </div>
+            <div class="total-item">
+              <span class="total-label">ANNUAL</span>
+              <button
+                type="button"
+                class="total-value xirr-trigger-mobile"
+                :disabled="totalAnnualReturn === null"
+                @click="emit('show-annual-windows')"
+              >
+                {{
+                  totalAnnualReturn === null ? '-' : formatAnnualReturn(animatedTotalAnnualReturn)
+                }}
+              </button>
+            </div>
+            <div class="total-item">
+              <span class="total-label">TER</span>
+              <span class="total-value">{{ formatTer(totalTer) }}</span>
+            </div>
+          </div>
         </div>
-        <hr class="totals-divider" />
-        <div class="totals-content">
-          <div class="total-item">
-            <span class="total-label">VALUE</span>
-            <span class="total-value" :class="getTotalsChangeClass('totalValue')">
-              {{ formatCurrencyWithSign(animatedTotalValue, 'EUR') }}
-            </span>
-          </div>
-          <div class="total-item">
-            <span class="total-label">INVESTED</span>
-            <span class="total-value">{{ formatCurrencyWithSign(totalInvested, 'EUR') }}</span>
-          </div>
-          <div class="total-item total-profit-item">
-            <span class="total-label">PROFIT</span>
-            <span
-              class="total-value"
-              :class="[getProfitClass(totalProfit), getTotalsChangeClass('totalProfit')]"
-            >
-              {{ formatSignedCurrency(animatedTotalProfit, 'EUR') }}
-            </span>
-          </div>
-          <div class="total-item total-unrealized-item">
-            <span class="total-label">UNREALIZED</span>
-            <span
-              class="total-value"
-              :class="[
-                getProfitClass(totalUnrealizedProfit),
-                getTotalsChangeClass('totalUnrealizedProfit'),
-              ]"
-            >
-              {{ formatSignedCurrency(animatedTotalUnrealizedProfit, 'EUR') }}
-            </span>
-          </div>
-          <div class="total-item total-price-change-item">
-            <span class="total-label">{{ selectedPeriod }}</span>
-            <span
-              class="total-value"
-              :class="[
-                getProfitClass(totalChangeAmount),
-                getTotalsChangeClass('totalChangeAmount'),
-              ]"
-            >
-              {{ totalChangeLabel }}
-            </span>
-          </div>
-          <div class="total-item">
-            <span class="total-label">XIRR</span>
-            <button
-              type="button"
-              class="total-value xirr-trigger-mobile"
-              :class="getTotalsChangeClass('totalXirr')"
-              :disabled="totalXirr === null"
-              @click="emit('show-xirr-windows')"
-            >
-              {{ totalXirr === null ? 'N/A' : formatPercentageFromDecimal(animatedTotalXirr) }}
-            </button>
-          </div>
-          <div class="total-item">
-            <span class="total-label">ANNUAL</span>
-            <button
-              type="button"
-              class="total-value xirr-trigger-mobile"
-              :disabled="totalAnnualReturn === null"
-              @click="emit('show-annual-windows')"
-            >
-              {{ totalAnnualReturn === null ? '-' : formatAnnualReturn(animatedTotalAnnualReturn) }}
-            </button>
-          </div>
-          <div class="total-item">
-            <span class="total-label">TER</span>
-            <span class="total-value">{{ formatTer(totalTer) }}</span>
-          </div>
-        </div>
-      </div>
+      </render-scope>
     </template>
 
     <template #cell-instrument="{ item }">
@@ -342,6 +351,7 @@
 <script setup lang="ts">
 import { computed, toRef, watch } from 'vue'
 import DataTable from '../shared/data-table.vue'
+import RenderScope from '../shared/render-scope.vue'
 import { InstrumentDto, type RangeChangeDto, TimeRange } from '../../models/generated/domain-models'
 import { instrumentColumns } from '../../config'
 import {
