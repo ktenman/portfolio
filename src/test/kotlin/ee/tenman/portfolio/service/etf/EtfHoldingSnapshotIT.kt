@@ -1,5 +1,6 @@
 package ee.tenman.portfolio.service.etf
 
+import ch.tutteli.atrium.api.fluent.en_GB.toBeLessThan
 import ch.tutteli.atrium.api.fluent.en_GB.toContainExactly
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.fluent.en_GB.toEqualNumerically
@@ -14,6 +15,8 @@ import ee.tenman.portfolio.repository.EtfHoldingRepository
 import ee.tenman.portfolio.repository.EtfPositionRepository
 import ee.tenman.portfolio.repository.InstrumentRepository
 import jakarta.annotation.Resource
+import jakarta.persistence.EntityManagerFactory
+import org.hibernate.SessionFactory
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.dao.DataIntegrityViolationException
@@ -39,6 +42,9 @@ class EtfHoldingSnapshotIT {
   @Resource
   private lateinit var transactions: PlatformTransactionManager
 
+  @Resource
+  private lateinit var entityManagerFactory: EntityManagerFactory
+
   @BeforeEach
   fun setUp() {
     listOf("VWCE", "IITU").forEach { symbol ->
@@ -60,6 +66,17 @@ class EtfHoldingSnapshotIT {
     expect(snapshot.map { it.positionRank }).toContainExactly(1, 2)
     expect(snapshot.first().weightPercentage).toEqualNumerically(BigDecimal("60"))
     expect(snapshot.sumOf { it.weightPercentage }).toEqualNumerically(BigDecimal("100"))
+  }
+
+  @Test
+  fun `should import known holdings without a query per holding`() {
+    val rows = (1..50).map { holding("Ühistu $it", "2", it) }
+    val statistics = entityManagerFactory.unwrap(SessionFactory::class.java).statistics
+    service.saveHoldings("VWCE", LocalDate.of(2026, 9, 24), rows)
+    statistics.isStatisticsEnabled = true
+    statistics.clear()
+    service.saveHoldings("VWCE", LocalDate.of(2026, 9, 25), rows)
+    expect(statistics.prepareStatementCount).toBeLessThan(10L)
   }
 
   @Test

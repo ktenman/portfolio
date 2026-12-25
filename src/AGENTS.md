@@ -382,7 +382,7 @@ Migrations are in `src/main/resources/db/migration/` using timestamp naming `VYY
 
 ### Performance Optimization
 
-- **Caching**: Instrument and summary caches with automatic eviction on mutations, configurable TTL
+- **Caching**: Summary caches with automatic eviction on mutations, configurable TTL
 - **Batch Processing**: Portfolio summaries in 30-item batches; XIRR may slow with 1000+ transactions
 - **Database**: GIN indexes on text search, B-tree on FKs, composite index on `(instrument_id, entry_date, provider_name)`, optimistic locking
 

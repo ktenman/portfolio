@@ -14,6 +14,7 @@ import ee.tenman.portfolio.domain.LogoSource
 import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.PortfolioTransaction
 import ee.tenman.portfolio.domain.TransactionType
+import ee.tenman.portfolio.domain.foldCase
 import ee.tenman.portfolio.job.TransactionRunner
 import jakarta.annotation.Resource
 import jakarta.persistence.EntityManager
@@ -72,7 +73,21 @@ class EtfHoldingRepositoryIT {
   @Test
   fun `should return distinct companies sharing a ticker`() {
     repository.saveAll(listOf(EtfHolding(name = "Merck & Co", ticker = "MRK"), EtfHolding(name = "Merck KGaA", ticker = "MRK")))
-    expect(repository.findByTicker("MRK").map { it.name }.sorted()).toContainExactly("Merck & Co", "Merck KGaA")
+    val found = repository.findByTickerInOrNameBlockKeyIn(setOf("MRK"), emptySet())
+    expect(found.map { it.name }.sorted()).toContainExactly("Merck & Co", "Merck KGaA")
+  }
+
+  @Test
+  fun `should return the holdings matching any requested ticker or name block key`() {
+    repository.saveAll(listOf(EtfHolding(name = "Õlu AS", ticker = "OLU"), EtfHolding(name = "Merck KGaA"), EtfHolding(name = "Orkla")))
+    val found = repository.findByTickerInOrNameBlockKeyIn(setOf("OLU"), setOf("orkla"))
+    expect(found.map { it.name }.sorted()).toContainExactly("Orkla", "Õlu AS")
+  }
+
+  @Test
+  fun `should find holdings by their case folded names`() {
+    repository.saveAll(listOf(EtfHolding(name = "İZMİR Õlu AS"), EtfHolding(name = "Merck KGaA")))
+    expect(repository.findByFoldedNameIn(listOf(foldCase("İzmİr ÕLU as"))).map { it.name }).toContainExactly("İZMİR Õlu AS")
   }
 
   @Test

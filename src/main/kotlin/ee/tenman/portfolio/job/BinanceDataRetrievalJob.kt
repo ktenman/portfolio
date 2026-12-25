@@ -11,8 +11,8 @@ import ee.tenman.portfolio.service.infrastructure.JobExecutionService
 import ee.tenman.portfolio.service.instrument.InstrumentService
 import ee.tenman.portfolio.service.monitoring.CollectionMonitorService
 import ee.tenman.portfolio.service.pricing.DailyPriceService
+import ee.tenman.portfolio.service.pricing.PriceRunService
 import ee.tenman.portfolio.service.pricing.PriceSnapshotBackfillService
-import ee.tenman.portfolio.service.pricing.PriceSnapshotService
 import org.slf4j.LoggerFactory
 import org.springframework.scheduling.annotation.Scheduled
 import java.math.BigDecimal
@@ -26,7 +26,7 @@ class BinanceDataRetrievalJob(
   private val binanceService: BinanceService,
   private val dataProcessingUtil: DataProcessingUtil,
   private val dailyPriceService: DailyPriceService,
-  private val priceSnapshotService: PriceSnapshotService,
+  private val priceRunService: PriceRunService,
   private val priceSnapshotBackfillService: PriceSnapshotBackfillService,
   private val clock: Clock,
   private val collectionMonitor: CollectionMonitorService,
@@ -90,16 +90,13 @@ class BinanceDataRetrievalJob(
     val currentPrice = binanceService.getCurrentPrice(instrument.symbol)
     require(currentPrice > BigDecimal.ZERO) { "Nonpositive Binance price for ${instrument.symbol}" }
     run.fetched(instrument.symbol)
-    val today = LocalDate.now(clock)
-    dailyPriceService.saveCurrentPrice(instrument, currentPrice, today, ProviderName.BINANCE)
     val backfillFailure =
       runCatching { priceSnapshotBackfillService.backfillFromBinance(instrument) }
         .onFailure { e -> log.warn("Failed to backfill snapshots for ${instrument.symbol}: ${e.message}") }
         .exceptionOrNull()
-    priceSnapshotService.saveSnapshot(instrument, currentPrice, ProviderName.BINANCE)
-    val changed = instrumentService.updateCurrentPrice(instrument.id, currentPrice)
+    val saved = priceRunService.save(mapOf(instrument.symbol to currentPrice), ProviderName.BINANCE, LocalDate.now(clock)).single()
     backfillFailure?.let { throw it }
-    run.persisted(instrument.symbol, changed)
+    run.persisted(saved.symbol, saved.changed)
     log.debug("Updated current price for ${instrument.symbol}: $currentPrice")
   }
 

@@ -24,7 +24,7 @@ class PriceRefreshService(
 ) {
   fun refreshAllPrices(): String {
     triggerPriceRetrievalJobs()
-    clearAllCaches()
+    cacheInvalidationService.evictPortfolioCaches()
     recalculateTransactionProfits()
     return "Jobs triggered, caches cleared, and transaction profits recalculated"
   }
@@ -42,12 +42,6 @@ class PriceRefreshService(
     lightyearHistoricalDataRetrievalJob?.let { job -> launchJob { job.execute() } }
     lightyearPriceRetrievalJob?.let { job -> launchJob { job.execute() } }
     trading212DataRetrievalJob?.let { job -> launchJob { job.execute() } }
-  }
-
-  private fun clearAllCaches() {
-    cacheInvalidationService.evictAllRelatedCaches(null, null)
-    cacheInvalidationService.evictEtfBreakdownCache()
-    cacheInvalidationService.evictDiversificationEtfsCache()
   }
 
   private fun recalculateTransactionProfits() {

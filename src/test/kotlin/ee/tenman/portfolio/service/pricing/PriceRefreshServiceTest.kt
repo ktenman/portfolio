@@ -55,9 +55,7 @@ class PriceRefreshServiceTest {
   fun `refreshAllPrices should clear all caches`() {
     priceRefreshService.refreshAllPrices()
 
-    verify { cacheInvalidationService.evictAllRelatedCaches(null, null) }
-    verify { cacheInvalidationService.evictEtfBreakdownCache() }
-    verify { cacheInvalidationService.evictDiversificationEtfsCache() }
+    verify { cacheInvalidationService.evictPortfolioCaches() }
   }
 
   @Test

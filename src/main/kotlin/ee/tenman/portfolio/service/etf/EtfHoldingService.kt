@@ -2,6 +2,7 @@ package ee.tenman.portfolio.service.etf
 
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.DIVERSIFICATION_ETFS_CACHE
 import ee.tenman.portfolio.domain.EtfHolding
+import ee.tenman.portfolio.domain.HoldingBlockKey
 import ee.tenman.portfolio.domain.LogoSource
 import ee.tenman.portfolio.domain.VanguardCountryUpdate
 import ee.tenman.portfolio.domain.VanguardHoldingUpdates
@@ -57,10 +58,9 @@ class EtfHoldingService(
 
   private fun resolveReuseHints(holdings: List<HoldingData>): Map<Int, Long> {
     val work =
-      holdings.map { holding ->
-        holding to
-      collectCandidates(holding).takeUnless { exactMatches(it, holding).isNotEmpty() }.orEmpty()
-          }
+      collectCandidates(holdings).map { (holding, candidates) ->
+        holding to candidates.takeUnless { exactMatches(it, holding).isNotEmpty() }.orEmpty()
+      }
     val answers = holdingIdentityService.resolveAll(identityPairs(work))
     return work
       .mapIndexedNotNull { index, (holding, candidates) ->
@@ -70,9 +70,9 @@ class EtfHoldingService(
 
   fun resolveVanguardUpdates(snapshot: VanguardFundSnapshot): VanguardHoldingUpdates {
     val work =
-      snapshot.holdings
-        .filter { it.industry != null || snapshot.countryCodes[it.name].orEmpty().isNotEmpty() }
-        .map { it to collectCandidates(it) }
+      collectCandidates(
+        snapshot.holdings.filter { it.industry != null || snapshot.countryCodes[it.name].orEmpty().isNotEmpty() },
+      )
     val answers =
       holdingIdentityService.resolveAll(
       identityPairs(
@@ -114,14 +114,14 @@ class EtfHoldingService(
     data: HoldingData,
   ): List<EtfHolding> = candidates.filter { it.name.equals(data.name, ignoreCase = true) }
 
-  private fun collectCandidates(holdingData: HoldingData): List<EtfHolding> {
-    val byTicker =
-      holdingData.ticker
-        ?.takeIf { it.isNotBlank() }
-        ?.let { etfHoldingPersistenceService.findByTicker(it) }
-        ?: emptyList()
-    val byBlockKey = etfHoldingPersistenceService.findByNameBlockKey(holdingData.name)
-    return (byTicker + byBlockKey).distinctBy { it.id }.sortedBy { it.id }
+  private fun collectCandidates(holdings: List<HoldingData>): List<Pair<HoldingData, List<EtfHolding>>> {
+    val candidates = etfHoldingPersistenceService.findCandidates(holdings)
+    val byTicker = candidates.filterNot { it.ticker.isNullOrBlank() }.groupBy { it.ticker }
+    val byBlockKey = candidates.filterNot { it.nameBlockKey.isNullOrEmpty() }.groupBy { it.nameBlockKey }
+    return holdings.map { holding ->
+      val matches = byTicker[holding.ticker].orEmpty() + byBlockKey[HoldingBlockKey.of(holding.name)].orEmpty()
+      holding to matches.distinctBy { it.id }.sortedBy { it.id }
+    }
   }
 
   private fun downloadLightyearLogo(

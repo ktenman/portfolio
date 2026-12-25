@@ -8,6 +8,7 @@ import io.mockk.mockk
 
 fun monitorForTests(results: MutableList<CollectionRunResult> = mutableListOf()): CollectionMonitorService =
   mockk<CollectionMonitorService>().also { monitor ->
+    every { monitor.current(any(), any()) } returns false
     every { monitor.collect<Any?>(any(), any(), any()) } answers {
       val run = CollectionRun(secondArg())
       try {

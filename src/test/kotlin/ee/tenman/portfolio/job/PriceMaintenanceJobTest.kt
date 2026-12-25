@@ -213,13 +213,13 @@ class InstrumentPriceGapFillingJobTest {
   @Test
   fun `should evict derived caches after saving a missing price`() {
     fill(saved = true)
-    verify(exactly = 1) { cacheInvalidationService.evictAllRelatedCaches(null, null) }
+    verify(exactly = 1) { cacheInvalidationService.evictAllRelatedCaches() }
   }
 
   @Test
   fun `should not evict caches when no missing price was saved`() {
     fill(saved = false)
-    verify(exactly = 0) { cacheInvalidationService.evictAllRelatedCaches(any(), any()) }
+    verify(exactly = 0) { cacheInvalidationService.evictAllRelatedCaches() }
   }
 
   @Test
@@ -227,7 +227,7 @@ class InstrumentPriceGapFillingJobTest {
     stubPrices(LocalDate.of(2026, 9, 24), LocalDate.of(2026, 9, 25))
     every { dailyPriceService.saveDailyPriceIfNotExists(any()) } returns true andThenThrows RuntimeException("Ühendus katkes")
     job.execute()
-    verify(exactly = 1) { cacheInvalidationService.evictAllRelatedCaches(null, null) }
+    verify(exactly = 1) { cacheInvalidationService.evictAllRelatedCaches() }
   }
 
   @Test
@@ -272,22 +272,12 @@ class DataProcessingUtilTest {
   private val util = DataProcessingUtil(dailyPriceService, instrumentService, TransactionRunner(), cacheInvalidationService, clock)
 
   @Test
-  fun `should evict derived caches when history leaves the current price unchanged`() {
-    process(changed = false)
-    verify(exactly = 1) { cacheInvalidationService.evictAllRelatedCaches(7L, "Ärikinnisvara") }
-  }
-
-  @Test
-  fun `should leave eviction to the price update when history changes the current price`() {
-    process(changed = true)
-    verify(exactly = 0) { cacheInvalidationService.evictAllRelatedCaches(any(), any()) }
-  }
-
-  private fun process(changed: Boolean) {
+  fun `should evict derived caches after saving history`() {
     val instrument = TransactionFixtures.createInstrument(symbol = "Ärikinnisvara", id = 7L)
     val price = DailyPriceDataImpl(BigDecimal("4.36"), BigDecimal("4.40"), BigDecimal("4.30"), BigDecimal("4.35"), 100L)
     every { dailyPriceService.findLastDailyPrice(instrument, LocalDate.of(2026, 9, 25)) } returns null
-    every { instrumentService.updateCurrentPrice(7L, null) } returns changed
+    every { instrumentService.updateCurrentPrice(7L, null) } just runs
     util.processDailyData(instrument, mapOf(LocalDate.of(2026, 9, 24) to price), ProviderName.FT)
+    verify(exactly = 1) { cacheInvalidationService.evictAllRelatedCaches() }
   }
 }

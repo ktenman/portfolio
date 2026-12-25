@@ -221,7 +221,7 @@ class LogoReplacementServiceTest {
 
       verifyOrder {
         minioService.uploadLogo(instrument.uuid, processedImage)
-        instrumentService.updateLogoSource(5L, "BNKE:PAR:EUR", LogoSource.MANUAL)
+        instrumentService.updateLogoSource(5L, LogoSource.MANUAL)
       }
     }
 

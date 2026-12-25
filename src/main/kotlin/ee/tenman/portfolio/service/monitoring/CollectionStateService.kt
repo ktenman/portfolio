@@ -52,19 +52,6 @@ class CollectionStateService(
   }
 
   @Transactional(propagation = Propagation.REQUIRES_NEW)
-  fun recordPersistence(
-    key: CollectionKey,
-    symbol: String,
-  ) {
-    val operation = requireNotNull(operationRepository.findLockedByKey(key))
-    val item = itemRepository.findByKeyAndSymbolAndActiveTrue(key, symbol)
-    requireNotNull(item) { "Collection item $symbol is not active for ${key.name}" }
-    val now = clock.instant()
-    item.lastSuccess = later(item.lastSuccess, now)
-    operation.lastPersistence = later(operation.lastPersistence, now)
-  }
-
-  @Transactional(propagation = Propagation.REQUIRES_NEW)
   fun finish(
     key: CollectionKey,
     started: Instant,
@@ -89,16 +76,20 @@ class CollectionStateService(
       .toDouble() / 1000
     operation.lastCompletion = now
     operation.lastError = error?.let { reason(it) }
-    recordErrors(key, result, error)
+    if (result.persisted.isNotEmpty()) operation.lastPersistence = later(operation.lastPersistence, now)
+    recordItems(key, result, error, now)
   }
 
-  private fun recordErrors(
+  private fun recordItems(
     key: CollectionKey,
     result: CollectionRunResult,
     error: Throwable?,
+    now: Instant,
   ) {
-    itemRepository.findAllByKey(key).filter { it.active }.forEach { item ->
-      item.lastError = if (item.symbol in result.failed) reason(result.failures[item.symbol] ?: error) else null
+    if (result.persisted.isNotEmpty()) itemRepository.updateSuccess(key, result.persisted, now)
+    if (result.failed.isEmpty()) return
+    itemRepository.findAllByKey(key).filter { it.active && it.symbol in result.failed }.forEach { item ->
+      item.lastError = reason(result.failures[item.symbol] ?: error)
     }
   }
 

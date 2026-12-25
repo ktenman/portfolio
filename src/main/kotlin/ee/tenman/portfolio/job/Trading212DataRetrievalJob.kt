@@ -1,7 +1,6 @@
 package ee.tenman.portfolio.job
 
 import ee.tenman.portfolio.domain.CollectionKey
-import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.ProviderName
 import ee.tenman.portfolio.exception.PriceRefreshException
 import ee.tenman.portfolio.model.CollectionSchedules
@@ -9,7 +8,6 @@ import ee.tenman.portfolio.repository.InstrumentRepository
 import ee.tenman.portfolio.service.infrastructure.JobExecutionService
 import ee.tenman.portfolio.service.monitoring.CollectionMonitorService
 import ee.tenman.portfolio.service.pricing.PriceUpdateProcessor
-import ee.tenman.portfolio.service.pricing.Trading212PriceUpdateService
 import ee.tenman.portfolio.trading212.Trading212Service
 import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
@@ -23,7 +21,6 @@ import java.time.Instant
 class Trading212DataRetrievalJob(
   private val jobExecutionService: JobExecutionService,
   private val trading212Service: Trading212Service,
-  private val trading212PriceUpdateService: Trading212PriceUpdateService,
   private val priceUpdateProcessor: PriceUpdateProcessor,
   private val instrumentRepository: InstrumentRepository,
   private val taskScheduler: TaskScheduler,
@@ -57,11 +54,9 @@ class Trading212DataRetrievalJob(
         .toSet()
     collectionMonitor.collect(CollectionKey.TRADING212_PRICES, eligibleSymbols) { run ->
       priceUpdateProcessor.processPriceUpdates(
-        platform = Platform.TRADING212,
+        provider = ProviderName.TRADING212,
         log = log,
         fetchPrices = { trading212Service.fetchCurrentPrices(eligibleSymbols, run::failed) },
-        processSymbol = trading212PriceUpdateService::processSymbol,
-        expectedSymbols = eligibleSymbols,
         run = run,
       )
     }

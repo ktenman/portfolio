@@ -3,9 +3,10 @@ package ee.tenman.portfolio.service.infrastructure
 import ch.tutteli.atrium.api.fluent.en_GB.toBeEmpty
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.configuration.IntegrationTest
+import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.DIVERSIFICATION_ETFS_CACHE
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.ETF_BREAKDOWN_CACHE
-import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.INSTRUMENT_CACHE
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.ONE_DAY_CACHE
+import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.PLATFORM_SUMMARY_CACHE
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.SUMMARY_CACHE
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.TRANSACTION_CACHE
 import io.mockk.every
@@ -35,34 +36,6 @@ class CacheInvalidationServiceTest {
   private fun cache(name: String): Cache = caches.getOrPut(name) { mockk(relaxed = true) }
 
   @Test
-  fun `evictInstrumentCaches should evict instrument cache entries`() {
-    cacheInvalidationService.evictInstrumentCaches(1L, "AAPL")
-
-    verify { cacheManager.getCache(INSTRUMENT_CACHE) }
-    verify { cache(INSTRUMENT_CACHE).evict(1L) }
-    verify { cache(INSTRUMENT_CACHE).evict("AAPL") }
-    verify { cache(INSTRUMENT_CACHE).evict("allInstruments") }
-  }
-
-  @Test
-  fun `evictInstrumentCaches should handle null id`() {
-    cacheInvalidationService.evictInstrumentCaches(null, "AAPL")
-
-    verify { cache(INSTRUMENT_CACHE).evict("AAPL") }
-    verify { cache(INSTRUMENT_CACHE).evict("allInstruments") }
-    verify(exactly = 2) { cache(INSTRUMENT_CACHE).evict(any()) }
-  }
-
-  @Test
-  fun `evictInstrumentCaches should handle null symbol`() {
-    cacheInvalidationService.evictInstrumentCaches(1L, null)
-
-    verify { cache(INSTRUMENT_CACHE).evict(1L) }
-    verify { cache(INSTRUMENT_CACHE).evict("allInstruments") }
-    verify(exactly = 2) { cache(INSTRUMENT_CACHE).evict(any()) }
-  }
-
-  @Test
   fun `evictTransactionCaches should clear the transaction cache`() {
     cacheInvalidationService.evictTransactionCaches()
 
@@ -85,39 +58,55 @@ class CacheInvalidationServiceTest {
 
   @Test
   fun `evictAllRelatedCaches should evict all cache types`() {
-    cacheInvalidationService.evictAllRelatedCaches(1L, "AAPL")
+    cacheInvalidationService.evictAllRelatedCaches()
 
-    verify { cache(INSTRUMENT_CACHE).evict(1L) }
+    verify { cache(TRANSACTION_CACHE).clear() }
+    verify { cache(SUMMARY_CACHE).clear() }
+    verify { cache(PLATFORM_SUMMARY_CACHE).clear() }
+    verify { cache(ONE_DAY_CACHE).evict("xirr-v3") }
+  }
+
+  @Test
+  fun `evictLivePriceCaches should evict every cache holding a live price`() {
+    cacheInvalidationService.evictLivePriceCaches()
+
     verify { cache(TRANSACTION_CACHE).clear() }
     verify { cache(SUMMARY_CACHE).clear() }
     verify { cache(ONE_DAY_CACHE).evict("xirr-v3") }
   }
 
   @Test
+  fun `evictLivePriceCaches should keep the platform summaries of past days`() {
+    cacheInvalidationService.evictLivePriceCaches()
+
+    verify(exactly = 0) { cache(PLATFORM_SUMMARY_CACHE).clear() }
+  }
+
+  @Test
   fun `evictAllRelatedCaches should wait for the commit inside a transaction`() {
     TransactionSynchronizationManager.initSynchronization()
-    cacheInvalidationService.evictAllRelatedCaches(7L, "ÕUN")
+    cacheInvalidationService.evictAllRelatedCaches()
     TransactionSynchronizationManager.clearSynchronization()
 
     verify(exactly = 0) { cache(SUMMARY_CACHE).clear() }
   }
 
   @Test
-  fun `evictAllRelatedCaches should evict the instrument once the transaction commits`() {
+  fun `evictAllRelatedCaches should evict once the transaction commits`() {
     TransactionSynchronizationManager.initSynchronization()
-    cacheInvalidationService.evictAllRelatedCaches(7L, "ÕUN")
+    cacheInvalidationService.evictAllRelatedCaches()
     val synchronizations = TransactionSynchronizationManager.getSynchronizations()
     TransactionSynchronizationManager.clearSynchronization()
     synchronizations.forEach { it.afterCommit() }
 
-    verify { cache(INSTRUMENT_CACHE).evict("ÕUN") }
+    verify(exactly = 1) { cache(SUMMARY_CACHE).clear() }
   }
 
   @Test
   fun `evictAllRelatedCaches should keep evicting the other caches when Redis rejects one`() {
     every { cache(TRANSACTION_CACHE).clear() } throws RedisConnectionFailureException("Redis ühendus katkes")
 
-    cacheInvalidationService.evictAllRelatedCaches(1L, "AAPL")
+    cacheInvalidationService.evictAllRelatedCaches()
 
     verify { cache(SUMMARY_CACHE).clear() }
   }
@@ -130,13 +119,23 @@ class CacheInvalidationServiceTest {
   }
 
   @Test
-  fun `evictInstrumentCaches should not fail when cache is null`() {
-    every { cacheManager.getCache(INSTRUMENT_CACHE) } returns null
+  fun `evictPortfolioCaches should clear every cache built from the portfolio`() {
+    cacheInvalidationService.evictPortfolioCaches()
 
-    cacheInvalidationService.evictInstrumentCaches(1L, "AAPL")
+    verify { cache(TRANSACTION_CACHE).clear() }
+    verify { cache(SUMMARY_CACHE).clear() }
+    verify { cache(PLATFORM_SUMMARY_CACHE).clear() }
+    verify { cache(ETF_BREAKDOWN_CACHE).clear() }
+    verify { cache(DIVERSIFICATION_ETFS_CACHE).clear() }
+  }
 
-    verify { cacheManager.getCache(INSTRUMENT_CACHE) }
-    verify(exactly = 0) { cache(INSTRUMENT_CACHE).evict(any()) }
+  @Test
+  fun `evictAllRelatedCaches should not fail when a cache is missing`() {
+    every { cacheManager.getCache(TRANSACTION_CACHE) } returns null
+
+    cacheInvalidationService.evictAllRelatedCaches()
+
+    verify { cache(SUMMARY_CACHE).clear() }
   }
 }
 

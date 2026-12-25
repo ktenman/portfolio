@@ -14,7 +14,9 @@ import java.time.Instant
 import java.util.*
 
 @Repository
-interface InstrumentRepository : JpaRepository<Instrument, Long> {
+interface InstrumentRepository :
+  JpaRepository<Instrument, Long>,
+  PriceRunQueries {
   fun findBySymbol(symbol: String): Optional<Instrument>
 
   fun findBySymbolIn(symbols: List<String>): List<Instrument>

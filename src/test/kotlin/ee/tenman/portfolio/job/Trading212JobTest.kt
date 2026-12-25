@@ -9,7 +9,6 @@ import ee.tenman.portfolio.configuration.Trading212SymbolEntry
 import ee.tenman.portfolio.domain.CollectionKey
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.domain.InstrumentCategory
-import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.ProviderName
 import ee.tenman.portfolio.dto.HoldingData
 import ee.tenman.portfolio.exception.PriceRefreshException
@@ -20,7 +19,6 @@ import ee.tenman.portfolio.service.etf.EtfHoldingService
 import ee.tenman.portfolio.service.infrastructure.JobExecutionService
 import ee.tenman.portfolio.service.infrastructure.JobTransactionService
 import ee.tenman.portfolio.service.pricing.PriceUpdateProcessor
-import ee.tenman.portfolio.service.pricing.Trading212PriceUpdateService
 import ee.tenman.portfolio.testing.fixture.TransactionFixtures
 import ee.tenman.portfolio.testing.fixture.monitorForTests
 import ee.tenman.portfolio.trading212.Trading212HoldingsService
@@ -44,7 +42,6 @@ class Trading212DataRetrievalJobTest {
   private val clock: Clock = Clock.fixed(fixedInstant, ZoneId.of("Europe/Tallinn"))
   private val jobExecutionService = mockk<JobExecutionService>(relaxed = true)
   private val trading212Service = mockk<Trading212Service>(relaxed = true)
-  private val trading212PriceUpdateService = mockk<Trading212PriceUpdateService>(relaxed = true)
   private val priceUpdateProcessor = mockk<PriceUpdateProcessor>(relaxed = true)
   private val instrumentRepository = mockk<InstrumentRepository>()
   private val taskScheduler = mockk<TaskScheduler>(relaxed = true)
@@ -54,7 +51,6 @@ class Trading212DataRetrievalJobTest {
     Trading212DataRetrievalJob(
       jobExecutionService = jobExecutionService,
       trading212Service = trading212Service,
-      trading212PriceUpdateService = trading212PriceUpdateService,
       priceUpdateProcessor = priceUpdateProcessor,
       instrumentRepository = instrumentRepository,
       taskScheduler = taskScheduler,
@@ -130,11 +126,9 @@ class Trading212DataRetrievalJobTest {
     val fetchPricesSlot = slot<() -> Map<String, BigDecimal>>()
     every {
       priceUpdateProcessor.processPriceUpdates(
-        platform = Platform.TRADING212,
+        provider = ProviderName.TRADING212,
         log = any(),
         fetchPrices = capture(fetchPricesSlot),
-        processSymbol = any(),
-        expectedSymbols = any(),
         run = any(),
       )
     } answers {
@@ -145,6 +139,7 @@ class Trading212DataRetrievalJobTest {
 
 class Trading212HoldingsRetrievalJobTest {
   private val runs = mutableListOf<CollectionRunResult>()
+  private val monitor = monitorForTests(runs)
   private val holdingsService = mockk<Trading212HoldingsService>()
   private val etfHoldingService = mockk<EtfHoldingService>(relaxed = true)
   private val etfBreakdownService = mockk<EtfBreakdownService>(relaxed = true)
@@ -164,7 +159,7 @@ class Trading212HoldingsRetrievalJobTest {
       etfBreakdownService = etfBreakdownService,
       instrumentRepository = instrumentRepository,
       clock = clock,
-      collectionMonitor = monitorForTests(runs),
+      collectionMonitor = monitor,
     )
 
   @Test
@@ -201,6 +196,22 @@ class Trading212HoldingsRetrievalJobTest {
     job.execute()
 
     verify(exactly = 1) { etfBreakdownService.evictBreakdownCache() }
+  }
+
+  @Test
+  fun `should skip the startup import when the last full collection is still current`() {
+    every { instrumentRepository.findByProviderName(ProviderName.TRADING212) } returns listOf(createInstrument("BNKE:PAR:EUR"))
+    every { monitor.current(CollectionKey.TRADING212_HOLDINGS, listOf("BNKE:PAR:EUR")) } returns true
+    job.runStartupJob()
+    verify(exactly = 0) { holdingsService.fetchHoldings(any()) }
+  }
+
+  @Test
+  fun `should import at startup when the last full collection is outdated`() {
+    every { instrumentRepository.findByProviderName(ProviderName.TRADING212) } returns listOf(createInstrument("BNKE:PAR:EUR"))
+    every { holdingsService.fetchHoldings("BNKEp_EQ") } returns emptyList()
+    job.runStartupJob()
+    verify(exactly = 1) { holdingsService.fetchHoldings("BNKEp_EQ") }
   }
 
   @Test

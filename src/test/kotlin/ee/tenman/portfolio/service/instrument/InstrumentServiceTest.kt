@@ -17,7 +17,6 @@ import io.mockk.just
 import io.mockk.mockk
 import io.mockk.runs
 import io.mockk.verify
-import io.mockk.verifyOrder
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
@@ -80,27 +79,6 @@ class InstrumentServiceTest {
   }
 
   @Test
-  fun `should return instrument when found by symbol`() {
-    every { instrumentRepository.findBySymbol("AAPL") } returns Optional.of(testInstrument)
-
-    val result = instrumentService.findBySymbol("AAPL")
-
-    expect(result).toEqual(testInstrument)
-    verify { instrumentRepository.findBySymbol("AAPL") }
-  }
-
-  @Test
-  fun `should throw exception when instrument not found by symbol`() {
-    every { instrumentRepository.findBySymbol("UNKNOWN") } returns Optional.empty()
-
-    expect {
-      instrumentService.findBySymbol("UNKNOWN")
-    }.toThrow<RuntimeException> {
-      messageToContain("Instrument not found with symbol: UNKNOWN")
-    }
-  }
-
-  @Test
   fun `should save instrument and recalculate profits`() {
     every { instrumentRepository.save(testInstrument) } returns testInstrument
 
@@ -109,29 +87,16 @@ class InstrumentServiceTest {
     expect(result).toEqual(testInstrument)
     verify { instrumentRepository.save(testInstrument) }
     verify { transactionProfitService.recalculateProfitsForInstrument(1L) }
-    verify { cacheInvalidationService.evictAllRelatedCaches(1L, "AAPL") }
+    verify { cacheInvalidationService.evictAllRelatedCaches() }
   }
 
   @Test
-  fun `should delete instrument and evict cache`() {
-    every { instrumentRepository.findById(1L) } returns Optional.of(testInstrument)
+  fun `should delete instrument`() {
     every { instrumentRepository.deleteById(1L) } returns Unit
 
     instrumentService.deleteInstrument(1L)
 
     verify { instrumentRepository.deleteById(1L) }
-    verify { cacheInvalidationService.evictInstrumentCaches(1L, "AAPL") }
-  }
-
-  @Test
-  fun `should delete instrument when not found and evict cache with null symbol`() {
-    every { instrumentRepository.findById(999L) } returns Optional.empty()
-    every { instrumentRepository.deleteById(999L) } returns Unit
-
-    instrumentService.deleteInstrument(999L)
-
-    verify { instrumentRepository.deleteById(999L) }
-    verify { cacheInvalidationService.evictInstrumentCaches(999L, null) }
   }
 
   @Test
@@ -142,6 +107,15 @@ class InstrumentServiceTest {
 
     expect(result).toEqual(listOf(testInstrument))
     verify { instrumentRepository.findAll() }
+  }
+
+  @Test
+  fun `should read only the instruments of the requested provider`() {
+    every { instrumentRepository.findByProviderName(ProviderName.BINANCE) } returns listOf(testInstrument)
+
+    val result = instrumentService.getInstrumentsByProvider(ProviderName.BINANCE)
+
+    expect(result).toEqual(listOf(testInstrument))
   }
 
   @Test
@@ -186,7 +160,7 @@ class InstrumentServiceTest {
     instrumentService.updateCurrentPrice(1L, newPrice)
 
     verify { instrumentRepository.updateCurrentPrice(1L, newPrice) }
-    verify { cacheInvalidationService.evictAllRelatedCaches(1L, "AAPL") }
+    verify { cacheInvalidationService.evictLivePriceCaches() }
   }
 
   @Test
@@ -197,7 +171,7 @@ class InstrumentServiceTest {
     instrumentService.updateCurrentPrice(1L, null)
 
     verify { instrumentRepository.updateCurrentPrice(1L, null) }
-    verify { cacheInvalidationService.evictAllRelatedCaches(1L, "AAPL") }
+    verify { cacheInvalidationService.evictLivePriceCaches() }
   }
 
   @Test
@@ -217,52 +191,35 @@ class InstrumentServiceTest {
     instrumentService.updateCurrentPrice(1L, BigDecimal("150.0"))
 
     verify(exactly = 0) { instrumentRepository.updateCurrentPrice(any(), any()) }
-    verify(exactly = 0) { cacheInvalidationService.evictAllRelatedCaches(any(), any()) }
+    verify(exactly = 0) { cacheInvalidationService.evictLivePriceCaches() }
   }
 
   @Test
-  fun `should report a new price as changed`() {
-    every { instrumentRepository.updateCurrentPrice(1L, BigDecimal("175.50")) } returns Unit
-    every { instrumentRepository.findById(1L) } returns Optional.of(testInstrument)
-
-    expect(instrumentService.updateCurrentPrice(1L, BigDecimal("175.50"))).toEqual(true)
-  }
-
-  @Test
-  fun `should report the stored price at a different scale as unchanged`() {
-    every { instrumentRepository.findById(1L) } returns Optional.of(testInstrument)
-
-    expect(instrumentService.updateCurrentPrice(1L, BigDecimal("150.0000"))).toEqual(false)
-  }
-
-  @Test
-  fun `should report a missing price as unchanged when none is stored`() {
+  fun `should leave a missing price untouched when none is stored`() {
     testInstrument.currentPrice = null
     every { instrumentRepository.findById(1L) } returns Optional.of(testInstrument)
 
-    expect(instrumentService.updateCurrentPrice(1L, null)).toEqual(false)
+    instrumentService.updateCurrentPrice(1L, null)
+
+    verify(exactly = 0) { instrumentRepository.updateCurrentPrice(any(), any()) }
   }
 
   @Test
-  fun `should evict only the instrument cache when the instrument is not found`() {
+  fun `should evict nothing when the instrument is not found`() {
     every { instrumentRepository.findById(999L) } returns Optional.empty()
 
     instrumentService.updateCurrentPrice(999L, BigDecimal("175.50"))
 
-    verify(exactly = 0) { cacheInvalidationService.evictAllRelatedCaches(any(), any()) }
-    verify { cacheInvalidationService.evictInstrumentCaches(999L, null) }
+    verify(exactly = 0) { cacheInvalidationService.evictLivePriceCaches() }
   }
 
   @Test
-  fun `records the logo source with the time it changed and evicts the cached instrument`() {
+  fun `records the logo source with the time it changed`() {
     every { instrumentRepository.updateLogoSource(7L, LogoSource.LIGHTYEAR, NOW) } just runs
 
-    instrumentService.updateLogoSource(7L, "VWCE:GER:EUR", LogoSource.LIGHTYEAR)
+    instrumentService.updateLogoSource(7L, LogoSource.LIGHTYEAR)
 
-    verifyOrder {
-      instrumentRepository.updateLogoSource(7L, LogoSource.LIGHTYEAR, NOW)
-      cacheInvalidationService.evictInstrumentCaches(7L, "VWCE:GER:EUR")
-    }
+    verify { instrumentRepository.updateLogoSource(7L, LogoSource.LIGHTYEAR, NOW) }
   }
 
   companion object {

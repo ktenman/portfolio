@@ -49,10 +49,7 @@ class LightyearHistoricalDataRetrievalJob(
 
   private fun runStartupJob() {
     val symbols = instrumentService.getInstrumentsByProvider(ProviderName.LIGHTYEAR).map { it.symbol }
-    if (collectionMonitor.current(CollectionKey.LIGHTYEAR_HISTORY, symbols)) {
-      log.info("Skipping startup Lightyear historical data retrieval job because the last full collection is still current")
-      return
-    }
+    if (collectionMonitor.current(CollectionKey.LIGHTYEAR_HISTORY, symbols)) return
     runScheduledJob()
   }
 

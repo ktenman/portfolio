@@ -27,7 +27,7 @@ class PortfolioSummaryWarmup(
   fun warmUp() {
     val startTime = System.currentTimeMillis()
     runCatching {
-      cacheInvalidationService.evictAllRelatedCaches(null, null)
+      cacheInvalidationService.evictPortfolioCaches()
       val baseUrl = "http://localhost:${resolvePort()}"
       val client = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build()
       val paths = warmupPaths()

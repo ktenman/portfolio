@@ -7,15 +7,17 @@ import ee.tenman.portfolio.binance.BinanceService
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.domain.ProviderName
 import ee.tenman.portfolio.model.CollectionRunResult
+import ee.tenman.portfolio.repository.SavedPrice
 import ee.tenman.portfolio.service.infrastructure.JobExecutionService
 import ee.tenman.portfolio.service.instrument.InstrumentService
 import ee.tenman.portfolio.service.pricing.DailyPriceService
+import ee.tenman.portfolio.service.pricing.PriceRunService
 import ee.tenman.portfolio.service.pricing.PriceSnapshotBackfillService
-import ee.tenman.portfolio.service.pricing.PriceSnapshotService
 import ee.tenman.portfolio.testing.fixture.monitorForTests
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import io.mockk.verifyOrder
 import org.junit.jupiter.api.Test
 import java.math.BigDecimal
 import java.time.Clock
@@ -30,7 +32,7 @@ class BinanceDataRetrievalJobTest {
   private val binanceService: BinanceService = mockk()
   private val dataProcessingUtil: DataProcessingUtil = mockk(relaxed = true)
   private val dailyPriceService: DailyPriceService = mockk(relaxed = true)
-  private val priceSnapshotService: PriceSnapshotService = mockk(relaxed = true)
+  private val priceRunService: PriceRunService = mockk()
   private val priceSnapshotBackfillService: PriceSnapshotBackfillService = mockk(relaxed = true)
   private val fixedInstant: Instant = Instant.parse("2025-12-23T10:00:00Z")
   private val clock: Clock = Clock.fixed(fixedInstant, ZoneOffset.UTC)
@@ -43,7 +45,7 @@ class BinanceDataRetrievalJobTest {
       binanceService = binanceService,
       dataProcessingUtil = dataProcessingUtil,
       dailyPriceService = dailyPriceService,
-      priceSnapshotService = priceSnapshotService,
+      priceRunService = priceRunService,
       priceSnapshotBackfillService = priceSnapshotBackfillService,
       clock = clock,
       collectionMonitor = monitorForTests(runs),
@@ -53,21 +55,29 @@ class BinanceDataRetrievalJobTest {
   fun `should refresh current price when historical data exists`() {
     val instrument = createInstrument("BTCEUR")
     val currentPrice = BigDecimal("95000.50")
-    val expectedDate = LocalDate.of(2025, 12, 23)
     every { instrumentService.getInstrumentsByProvider(ProviderName.BINANCE) } returns listOf(instrument)
     every { dailyPriceService.hasHistoricalData(instrument) } returns true
     every { binanceService.getCurrentPrice("BTCEUR") } returns currentPrice
+    every { priceRunService.save(any(), any(), any()) } returns listOf(SavedPrice("BTCEUR", true))
 
     job.execute()
 
     verify(exactly = 1) { binanceService.getCurrentPrice("BTCEUR") }
     verify(exactly = 1) {
-      dailyPriceService.saveCurrentPrice(instrument, currentPrice, expectedDate, ProviderName.BINANCE)
+      priceRunService.save(mapOf("BTCEUR" to currentPrice), ProviderName.BINANCE, LocalDate.of(2025, 12, 23))
     }
-    verify(exactly = 1) { priceSnapshotService.saveSnapshot(instrument, currentPrice, ProviderName.BINANCE) }
     verify(exactly = 1) { priceSnapshotBackfillService.backfillFromBinance(instrument) }
-    verify(exactly = 1) { instrumentService.updateCurrentPrice(1L, currentPrice) }
     verify(exactly = 0) { binanceService.getDailyPricesAsync(any()) }
+  }
+
+  @Test
+  fun `should backfill the hourly prices before saving the current one`() {
+    refresh(changed = true)
+
+    verifyOrder {
+      priceSnapshotBackfillService.backfillFromBinance(any())
+      priceRunService.save(any(), any(), any())
+    }
   }
 
   @Test
@@ -117,12 +127,13 @@ class BinanceDataRetrievalJobTest {
     every { dailyPriceService.hasHistoricalData(bnb) } returns true
     every { binanceService.getCurrentPrice("BTCEUR") } throws RuntimeException("API error")
     every { binanceService.getCurrentPrice("BNBEUR") } returns BigDecimal("750.00")
+    every { priceRunService.save(any(), any(), any()) } returns listOf(SavedPrice("BNBEUR", true))
 
     job.execute()
 
     verify(exactly = 1) { binanceService.getCurrentPrice("BTCEUR") }
     verify(exactly = 1) { binanceService.getCurrentPrice("BNBEUR") }
-    verify(exactly = 1) { instrumentService.updateCurrentPrice(2L, BigDecimal("750.00")) }
+    verify(exactly = 1) { priceRunService.save(mapOf("BNBEUR" to BigDecimal("750.00")), ProviderName.BINANCE, any()) }
     expect(runs.single().persisted).toContainExactly("BNBEUR")
     expect(runs.single().failed).toContainExactly("BTCEUR")
   }
@@ -134,12 +145,13 @@ class BinanceDataRetrievalJobTest {
     every { instrumentService.getInstrumentsByProvider(ProviderName.BINANCE) } returns listOf(instrument)
     every { dailyPriceService.hasHistoricalData(instrument) } returns true
     every { binanceService.getCurrentPrice("BTCEUR") } returns currentPrice
+    every { priceRunService.save(any(), any(), any()) } returns listOf(SavedPrice("BTCEUR", true))
 
     job.execute()
     job.execute()
 
     verify(exactly = 2) { priceSnapshotBackfillService.backfillFromBinance(instrument) }
-    verify(exactly = 2) { priceSnapshotService.saveSnapshot(instrument, currentPrice, ProviderName.BINANCE) }
+    verify(exactly = 2) { priceRunService.save(mapOf("BTCEUR" to currentPrice), ProviderName.BINANCE, any()) }
   }
 
   @Test
@@ -152,7 +164,7 @@ class BinanceDataRetrievalJobTest {
     every { instrumentService.getInstrumentsByProvider(ProviderName.BINANCE) } returns listOf(instrument)
     every { dailyPriceService.hasHistoricalData(instrument) } returns true
     every { binanceService.getCurrentPrice("BTCEUR") } returns BigDecimal("95000.50")
-    every { instrumentService.updateCurrentPrice(1L, BigDecimal("95000.50")) } returns changed
+    every { priceRunService.save(any(), any(), any()) } returns listOf(SavedPrice("BTCEUR", changed))
     job.execute()
     return runs.single()
   }

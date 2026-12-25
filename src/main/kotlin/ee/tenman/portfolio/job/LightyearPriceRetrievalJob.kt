@@ -2,13 +2,12 @@ package ee.tenman.portfolio.job
 
 import ee.tenman.portfolio.configuration.LightyearScrapingProperties
 import ee.tenman.portfolio.domain.CollectionKey
-import ee.tenman.portfolio.domain.Platform
+import ee.tenman.portfolio.domain.ProviderName
 import ee.tenman.portfolio.exception.PriceRefreshException
 import ee.tenman.portfolio.lightyear.LightyearPriceService
 import ee.tenman.portfolio.model.CollectionSchedules
 import ee.tenman.portfolio.service.infrastructure.JobExecutionService
 import ee.tenman.portfolio.service.monitoring.CollectionMonitorService
-import ee.tenman.portfolio.service.pricing.LightyearPriceUpdateService
 import ee.tenman.portfolio.service.pricing.PriceUpdateProcessor
 import jakarta.annotation.PostConstruct
 import org.slf4j.LoggerFactory
@@ -23,7 +22,6 @@ import java.time.ZonedDateTime
 class LightyearPriceRetrievalJob(
   private val jobExecutionService: JobExecutionService,
   private val lightyearPriceService: LightyearPriceService,
-  private val lightyearPriceUpdateService: LightyearPriceUpdateService,
   private val priceUpdateProcessor: PriceUpdateProcessor,
   private val clock: Clock,
   private val properties: LightyearScrapingProperties,
@@ -39,6 +37,7 @@ class LightyearPriceRetrievalJob(
     log.info("LightyearPriceRetrievalJob initialized. Will start polling after 4 minutes.")
   }
 
+  @Scheduled(cron = CollectionSchedules.LIGHTYEAR_PRICE_MORNING_CRON, zone = CollectionSchedules.TIME_ZONE)
   @Scheduled(cron = CollectionSchedules.LIGHTYEAR_PRICE_CRON, zone = CollectionSchedules.TIME_ZONE)
   fun runJob() {
     if (!shouldRun()) {
@@ -74,14 +73,11 @@ class LightyearPriceRetrievalJob(
   }
 
   override fun execute() {
-    val symbols = properties.getAllSymbols().toSet()
-    collectionMonitor.collect(CollectionKey.LIGHTYEAR_PRICES, symbols) { run ->
+    collectionMonitor.collect(CollectionKey.LIGHTYEAR_PRICES, properties.getAllSymbols()) { run ->
       priceUpdateProcessor.processPriceUpdates(
-        platform = Platform.LIGHTYEAR,
+        provider = ProviderName.LIGHTYEAR,
         log = log,
         fetchPrices = { lightyearPriceService.fetchCurrentPrices(run::failed) },
-        processSymbol = lightyearPriceUpdateService::processSymbol,
-        expectedSymbols = symbols,
         run = run,
       )
     }

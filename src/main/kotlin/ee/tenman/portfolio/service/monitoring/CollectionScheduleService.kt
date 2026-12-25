@@ -59,7 +59,7 @@ class CollectionScheduleService(
       now
       .atZone(ZONE)
       .toLocalDate()
-      .atTime(6, 0)
+      .atTime(CollectionSchedules.LIGHTYEAR_PRICE_OPENING_HOUR, 0)
       .atZone(ZONE)
       .toInstant()
     return maxOf(initial, opening)
@@ -71,7 +71,7 @@ class CollectionScheduleService(
   ): Boolean {
     if (key != CollectionKey.LIGHTYEAR_PRICES) return true
     val local = now.atZone(ZONE)
-    return local.dayOfWeek !in WEEKEND && local.hour >= 6
+    return local.dayOfWeek !in WEEKEND && local.hour >= CollectionSchedules.LIGHTYEAR_PRICE_OPENING_HOUR
   }
 
   private fun priceDeadline(

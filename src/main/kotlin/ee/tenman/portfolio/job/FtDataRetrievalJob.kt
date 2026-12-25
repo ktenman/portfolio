@@ -46,10 +46,7 @@ class FtDataRetrievalJob(
 
   private fun runStartupJob() {
     val symbols = instrumentService.getInstrumentsByProvider(ProviderName.FT).map { it.symbol }
-    if (collectionMonitor.current(CollectionKey.FT_HISTORY, symbols)) {
-      log.info("Skipping startup FT data retrieval job because the last full collection is still current")
-      return
-    }
+    if (collectionMonitor.current(CollectionKey.FT_HISTORY, symbols)) return
     runScheduledJob()
   }
 

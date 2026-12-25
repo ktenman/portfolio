@@ -6,6 +6,7 @@ import ee.tenman.portfolio.configuration.CollectionMonitoringProperties
 import ee.tenman.portfolio.domain.CollectionKey
 import ee.tenman.portfolio.job.ImdbRatingJob
 import ee.tenman.portfolio.job.Job
+import ee.tenman.portfolio.model.CollectionSchedules
 import ee.tenman.portfolio.model.CollectionSnapshot
 import io.mockk.every
 import io.mockk.mockk
@@ -15,8 +16,10 @@ import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.beans.factory.support.StaticListableBeanFactory
 import org.springframework.context.ApplicationContext
+import org.springframework.scheduling.support.CronExpression
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 
 class CollectionScheduleServiceTest {
@@ -70,9 +73,29 @@ class CollectionScheduleServiceTest {
   fun `should start a fresh collection window on Monday morning`() {
     val clock = clock("2026-09-25T10:00:00Z")
     val service = service(clock)
-    every { clock.instant() } returns Instant.parse("2026-09-28T03:00:00Z")
+    every { clock.instant() } returns Instant.parse("2026-09-28T05:00:00Z")
     expect(service.expectation(snapshot(CollectionKey.LIGHTYEAR_PRICES)).windowStart)
-      .toEqual(Instant.parse("2026-09-28T03:00:00Z"))
+      .toEqual(Instant.parse("2026-09-28T05:00:00Z"))
+  }
+
+  @Test
+  fun `should not expect Lightyear prices before the first run of the morning`() {
+    val clock = clock("2026-09-25T10:00:00Z")
+    val service = service(clock)
+    every { clock.instant() } returns Instant.parse("2026-09-28T04:59:59Z")
+    expect(service.expectation(snapshot(CollectionKey.LIGHTYEAR_PRICES)).expectedNow).toEqual(false)
+  }
+
+  @Test
+  fun `should still collect Lightyear prices when the US market closes`() {
+    val close = LocalDateTime.parse("2026-12-24T23:00:00")
+    expect(CronExpression.parse(CollectionSchedules.LIGHTYEAR_PRICE_CRON).next(close.minusSeconds(1))).toEqual(close)
+  }
+
+  @Test
+  fun `should wait for the morning before collecting Lightyear prices again`() {
+    val night = LocalDateTime.parse("2026-12-24T23:59:30")
+    expect(CronExpression.parse(CollectionSchedules.LIGHTYEAR_PRICE_CRON).next(night)).toEqual(LocalDateTime.parse("2026-12-25T08:00:00"))
   }
 
   @Test

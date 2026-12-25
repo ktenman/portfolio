@@ -48,7 +48,7 @@ class InstrumentLogoCollectionJobTest {
 
     verifyOrder {
       minioService.uploadLogo(etf.uuid, RESIZED)
-      instrumentService.updateLogoSource(1L, "VWCE:GER:EUR", LogoSource.LIGHTYEAR)
+      instrumentService.updateLogoSource(1L, LogoSource.LIGHTYEAR)
     }
   }
 
@@ -59,7 +59,7 @@ class InstrumentLogoCollectionJobTest {
 
     job.collectMissingLogos()
 
-    verify(exactly = 1) { instrumentService.updateLogoSource(2L, "BTCEUR", LogoSource.NVSTLY_ICONS) }
+    verify(exactly = 1) { instrumentService.updateLogoSource(2L, LogoSource.NVSTLY_ICONS) }
     verify(exactly = 0) { logoFallbackService.fetchLogo(any(), any(), any()) }
   }
 
@@ -72,7 +72,7 @@ class InstrumentLogoCollectionJobTest {
 
     job.collectMissingLogos()
 
-    verify(exactly = 1) { instrumentService.updateLogoSource(2L, "BTCEUR", LogoSource.LLM_SELECTED) }
+    verify(exactly = 1) { instrumentService.updateLogoSource(2L, LogoSource.LLM_SELECTED) }
   }
 
   @Test
@@ -135,7 +135,7 @@ class InstrumentLogoCollectionJobTest {
 
     job.collectMissingLogos()
 
-    verify(exactly = 0) { instrumentService.updateLogoSource(any(), any(), any()) }
+    verify(exactly = 0) { instrumentService.updateLogoSource(any(), any()) }
   }
 
   @Test
@@ -147,7 +147,7 @@ class InstrumentLogoCollectionJobTest {
 
     job.collectMissingLogos()
 
-    verify(exactly = 1) { instrumentService.updateLogoSource(2L, "BTCEUR", LogoSource.NVSTLY_ICONS) }
+    verify(exactly = 1) { instrumentService.updateLogoSource(2L, LogoSource.NVSTLY_ICONS) }
   }
 
   @Test
@@ -158,7 +158,7 @@ class InstrumentLogoCollectionJobTest {
 
     job.collectMissingLogos()
 
-    verify(exactly = 1) { instrumentService.updateLogoSource(2L, "BTCEUR", LogoSource.NVSTLY_ICONS) }
+    verify(exactly = 1) { instrumentService.updateLogoSource(2L, LogoSource.NVSTLY_ICONS) }
   }
 
   @Test

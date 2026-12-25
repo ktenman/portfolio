@@ -33,6 +33,11 @@ class Trading212HoldingsRetrievalJob(
   private val log = LoggerFactory.getLogger(javaClass)
 
   @Scheduled(initialDelay = CollectionSchedules.HOLDINGS_STARTUP_SECONDS * 1000, fixedDelay = Long.MAX_VALUE)
+  fun runStartupJob() {
+    if (collectionMonitor.current(CollectionKey.TRADING212_HOLDINGS, eligibleEntries().map { it.symbol })) return
+    runJob()
+  }
+
   @Scheduled(cron = CollectionSchedules.TRADING212_HOLDINGS_CRON, zone = CollectionSchedules.TIME_ZONE)
   fun runJob() {
     log.info("Running Trading212 holdings retrieval job for ${scrapingProperties.symbols.size} configured symbols")
@@ -64,12 +69,7 @@ class Trading212HoldingsRetrievalJob(
 
   private fun fetchAllSymbols(): String {
     val today = LocalDate.now(clock)
-    val trading212Symbols =
-      instrumentRepository
-        .findByProviderName(ProviderName.TRADING212)
-        .map { it.symbol }
-        .toSet()
-    val eligibleEntries = scrapingProperties.symbols.filter { it.symbol in trading212Symbols }
+    val eligibleEntries = eligibleEntries()
     log.info("Processing ${eligibleEntries.size} Trading212-provider symbols out of ${scrapingProperties.symbols.size} configured")
     val results = mutableListOf<String>()
     collectionMonitor.collect(CollectionKey.TRADING212_HOLDINGS, eligibleEntries.map { it.symbol }) { run ->
@@ -87,6 +87,15 @@ class Trading212HoldingsRetrievalJob(
     }
     etfBreakdownService.evictBreakdownCache()
     return results.joinToString("\n")
+  }
+
+  private fun eligibleEntries(): List<Trading212SymbolEntry> {
+    val trading212Symbols =
+      instrumentRepository
+        .findByProviderName(ProviderName.TRADING212)
+        .map { it.symbol }
+        .toSet()
+    return scrapingProperties.symbols.filter { it.symbol in trading212Symbols }
   }
 
   private fun processSymbol(

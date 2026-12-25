@@ -34,14 +34,14 @@ class TransactionService(
         .findAllByInstrumentIdAndPlatformOrderByTransactionDate(saved.instrument.id, saved.platform)
     calculateTransactionProfits(relatedTransactions)
     val updated = portfolioTransactionRepository.saveAll(relatedTransactions)
-    cacheInvalidationService.evictAllRelatedCaches(null, null)
+    cacheInvalidationService.evictAllRelatedCaches()
     return requireNotNull(updated.find { it.id == saved.id }) { "Transaction not found after save: ${saved.id}" }
   }
 
   @Transactional(isolation = Isolation.REPEATABLE_READ)
   fun deleteTransaction(id: Long) {
     portfolioTransactionRepository.deleteById(id)
-    cacheInvalidationService.evictAllRelatedCaches(null, null)
+    cacheInvalidationService.evictAllRelatedCaches()
   }
 
   fun getDistinctPlatforms(): List<Platform> = transactionCacheService.getDistinctPlatforms()

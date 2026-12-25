@@ -1,6 +1,5 @@
 package ee.tenman.portfolio.service.etf
 
-import ch.tutteli.atrium.api.fluent.en_GB.notToEqualNull
 import ch.tutteli.atrium.api.fluent.en_GB.toContainExactly
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.fluent.en_GB.toHaveSize
@@ -296,10 +295,8 @@ class EtfHoldingServiceIT {
 
     etfHoldingService.saveHoldings("IITU", testDate.plusDays(2), nvidiaCorp)
 
-    val exactRowPosition =
-      etfPositionRepository.findByEtfInstrumentAndHoldingIdAndSnapshotDate(testEtf, corpId, testDate.plusDays(2))
     expect(etfHoldingRepository.findAll().size).toEqual(2)
-    expect(exactRowPosition).notToEqualNull()
+    expect(etfPositionRepository.findLatestPositionsByEtfIds(listOf(testEtf.id)).map { it.holding.id }).toContainExactly(corpId)
   }
 
   @Test

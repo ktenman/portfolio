@@ -56,6 +56,14 @@ class CollectionMonitorIT {
   }
 
   @Test
+  fun `should clear the failure of an item once it is persisted`() {
+    monitor.collect(CollectionKey.BINANCE_PRICES, listOf("Õ")) { it.failed("Õ", IllegalStateException("Hind puudub")) }
+    monitor.collect(CollectionKey.BINANCE_PRICES, listOf("Õ")) { it.persisted("Õ") }
+    val snapshot = stateService.snapshots().single { it.key == CollectionKey.BINANCE_PRICES }
+    expect(snapshot.itemErrors).toEqual(mapOf("Õ" to null))
+  }
+
+  @Test
   fun `should store an operation failure that happens after every item persisted`() {
     assertThrows<IllegalStateException> {
       monitor.collect(CollectionKey.VANGUARD_HOLDINGS, listOf("A")) {
@@ -112,24 +120,32 @@ class CollectionMonitorIT {
   }
 
   @Test
-  fun `should expose committed item success before the run completes`() {
+  fun `should keep the success of a persisted item when the run fails later`() {
     assertThrows<IllegalStateException> {
       monitor.collect(CollectionKey.TRADING212_HOLDINGS, listOf("A", "B")) { run ->
         run.persisted("A")
-        val during = stateService.snapshots().single { it.key == CollectionKey.TRADING212_HOLDINGS }
-        expect(during.itemSuccesses["A"]).notToEqualNull()
         throw IllegalStateException("later item failed")
       }
     }
-    val after = stateService.snapshots().single { it.key == CollectionKey.TRADING212_HOLDINGS }
-    expect(after.itemSuccesses["A"]).notToEqualNull()
+    val snapshot = stateService.snapshots().single { it.key == CollectionKey.TRADING212_HOLDINGS }
+    expect(snapshot.itemSuccesses["A"]).notToEqualNull().toEqual(snapshot.lastPersistence!!)
+  }
+
+  @Test
+  fun `should record every persisted item of a run at its completion`() {
+    monitor.collect(CollectionKey.LIGHTYEAR_PRICES, listOf("A", "Õ")) { run ->
+      run.persisted("A")
+      run.persisted("Õ")
+    }
+    val snapshot = stateService.snapshots().single { it.key == CollectionKey.LIGHTYEAR_PRICES }
+    expect(snapshot.itemSuccesses).toEqual(mapOf("A" to snapshot.lastCompletion, "Õ" to snapshot.lastCompletion))
   }
 
   @Test
   fun `should not keep an entity manager bound after a query during collection work`() {
     val bound =
       monitor.collect(CollectionKey.BLACKROCK_HOLDINGS, listOf("A")) {
-        itemRepository.findByKeyAndSymbolAndActiveTrue(CollectionKey.BLACKROCK_HOLDINGS, "A")
+        itemRepository.findAllByKey(CollectionKey.BLACKROCK_HOLDINGS)
         TransactionSynchronizationManager.hasResource(entityManagerFactory)
       }
     expect(bound).toEqual(false)

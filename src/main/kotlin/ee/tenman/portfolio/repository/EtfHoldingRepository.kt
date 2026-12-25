@@ -22,15 +22,20 @@ interface EtfHoldingRepository : JpaRepository<EtfHolding, Long> {
   ): Optional<EtfHolding>
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)
-  @Query("SELECT h FROM EtfHolding h WHERE h.uuid = :uuid")
-  fun findByUuidForUpdate(
-    @Param("uuid") uuid: UUID,
-  ): EtfHolding?
+  @Query("SELECT h FROM EtfHolding h WHERE h.uuid IN :uuids ORDER BY h.uuid")
+  fun findAllByUuidForUpdate(
+    @Param("uuids") uuids: Collection<UUID>,
+  ): List<EtfHolding>
 
   @Query("SELECT h FROM EtfHolding h WHERE LOWER(h.name) = LOWER(:name) ORDER BY h.id ASC")
   fun findByNameIgnoreCase(
     @Param("name") name: String,
   ): EtfHolding?
+
+  @Query("SELECT h FROM EtfHolding h WHERE LOWER(h.name) IN :foldedNames")
+  fun findByFoldedNameIn(
+    @Param("foldedNames") foldedNames: Collection<String>,
+  ): List<EtfHolding>
 
   fun findByNameBlockKey(nameBlockKey: String): List<EtfHolding>
 
@@ -44,7 +49,10 @@ interface EtfHoldingRepository : JpaRepository<EtfHolding, Long> {
   )
   fun findDuplicateBlockKeys(): List<String>
 
-  fun findByTicker(ticker: String): List<EtfHolding>
+  fun findByTickerInOrNameBlockKeyIn(
+    tickers: Collection<String>,
+    nameBlockKeys: Collection<String>,
+  ): List<EtfHolding>
 
   @Query(
     """

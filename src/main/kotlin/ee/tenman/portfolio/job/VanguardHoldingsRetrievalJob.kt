@@ -38,6 +38,7 @@ class VanguardHoldingsRetrievalJob(
 
   @Scheduled(initialDelay = CollectionSchedules.VANGUARD_HOLDINGS_STARTUP_SECONDS * 1000, fixedDelay = Long.MAX_VALUE)
   fun runStartupImport() {
+    if (collectionMonitor.current(CollectionKey.VANGUARD_HOLDINGS, VanguardHoldingsService.FUNDS.keys)) return
     runCatching { jobExecutionService.executeJob(this) }
       .onFailure { log.error("Vanguard holdings startup import failed", it) }
     log.info("Classifying sectors for newly imported Vanguard holdings")

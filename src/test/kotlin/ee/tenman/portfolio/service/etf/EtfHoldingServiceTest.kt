@@ -36,8 +36,7 @@ class EtfHoldingServiceTest {
   @BeforeEach
   fun setup() {
     holdingIdentityService.answerPairs { null }
-    every { etfHoldingPersistenceService.findByTicker(any()) } returns emptyList()
-    every { etfHoldingPersistenceService.findByNameBlockKey(any()) } returns emptyList()
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns emptyList()
     service =
       EtfHoldingService(
         etfHoldingPersistenceService,
@@ -164,7 +163,7 @@ class EtfHoldingServiceTest {
   fun `should resolve an exact industry holding to its existing uuid`() {
     val holding = createHolding(17L, "HLN", "Haleon PLC")
     val data = createHoldingData("HALEON PLC", "HLN", null).copy(industry = GicsIndustry.PHARMACEUTICALS)
-    every { etfHoldingPersistenceService.findByTicker("HLN") } returns listOf(holding)
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns listOf(holding)
 
     expect(service.resolveVanguardUpdates(VanguardFundSnapshot(testDate, listOf(data))).industries).toEqual(
       listOf(VanguardIndustryUpdate(holding.uuid, GicsIndustry.PHARMACEUTICALS, testDate)),
@@ -175,7 +174,7 @@ class EtfHoldingServiceTest {
   fun `should resolve an industry alias only after confirming company identity`() {
     val holding = createHolding(29L, "LONN", "Lonza")
     val data = createHoldingData("Lonza Group AG", "LONN", null).copy(industry = GicsIndustry.LIFE_SCIENCES_TOOLS_AND_SERVICES)
-    every { etfHoldingPersistenceService.findByTicker("LONN") } returns listOf(holding)
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns listOf(holding)
     holdingIdentityService.answerPairs(mapOf(IdentityPair("Lonza", "Lonza Group AG", "LONN", null, null, "LONN") to true)::get)
 
     expect(service.resolveVanguardUpdates(VanguardFundSnapshot(testDate, listOf(data))).industries).toEqual(
@@ -187,7 +186,7 @@ class EtfHoldingServiceTest {
   fun `cannot resolve an industry from a ticker without matching company identity`() {
     val holding = createHolding(31L, "SU", "Suncor")
     val data = createHoldingData("Schneider Electric SE", "SU", null).copy(industry = GicsIndustry.ELECTRICAL_EQUIPMENT)
-    every { etfHoldingPersistenceService.findByTicker("SU") } returns listOf(holding)
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns listOf(holding)
     holdingIdentityService.answerPairs(mapOf(IdentityPair("Suncor", "Schneider Electric SE", "SU") to false)::get)
 
     expect(service.resolveVanguardUpdates(VanguardFundSnapshot(testDate, listOf(data))).industries).toEqual(emptyList())
@@ -197,7 +196,7 @@ class EtfHoldingServiceTest {
   fun `cannot resolve an industry when multiple company identities match`() {
     val data = createHoldingData("Merck Inc", "MRK", null).copy(industry = GicsIndustry.PHARMACEUTICALS)
     val holdings = listOf(createHolding(43L, "MRK", "Merck & Co"), createHolding(47L, "MRK", "Merck KGaA"))
-    every { etfHoldingPersistenceService.findByTicker("MRK") } returns holdings
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns holdings
     holdingIdentityService.answerPairs { it.candidateName == "Merck Inc" && it.ticker == "MRK" }
 
     expect(service.resolveVanguardUpdates(VanguardFundSnapshot(testDate, listOf(data))).industries).toEqual(emptyList())
@@ -208,7 +207,7 @@ class EtfHoldingServiceTest {
     val expected = createHolding(53L, "CFR", "Cie Financiere Richemont SA")
     val other = createHolding(59L, "CFR", "Cullen Frost")
     val data = createHoldingData(expected.name, "CFR", null).copy(industry = GicsIndustry.TEXTILES_APPAREL_AND_LUXURY_GOODS)
-    every { etfHoldingPersistenceService.findByTicker("CFR") } returns listOf(other, expected)
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns listOf(other, expected)
     holdingIdentityService.answerPairs { true }
 
     expect(service.resolveVanguardUpdates(VanguardFundSnapshot(testDate, listOf(data))).industries).toEqual(
@@ -227,7 +226,7 @@ class EtfHoldingServiceTest {
   fun `should resolve country and industry through the same confirmed company identity once`() {
     val holding = createHolding(67L, "HLN", "Haleon")
     val data = createHoldingData("Haleon PLC", "HLN", null).copy(industry = GicsIndustry.PHARMACEUTICALS)
-    every { etfHoldingPersistenceService.findByTicker("HLN") } returns listOf(holding)
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns listOf(holding)
     holdingIdentityService.answerPairs(mapOf(IdentityPair("Haleon", "Haleon PLC", "HLN", null, null, "HLN") to true)::get)
     val updates = service.resolveVanguardUpdates(VanguardFundSnapshot(testDate, listOf(data), mapOf(data.name to setOf("GB"))))
     expect(updates.countries).toEqual(listOf(VanguardCountryUpdate(holding.uuid, "GB", testDate)))
@@ -239,7 +238,7 @@ class EtfHoldingServiceTest {
   fun `should preserve all conflicting country observations even without an industry`() {
     val holding = createHolding(71L, "SHOP", "Shopify Inc")
     val data = createHoldingData(holding.name, "SHOP", null)
-    every { etfHoldingPersistenceService.findByTicker("SHOP") } returns listOf(holding)
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns listOf(holding)
     val updates = service.resolveVanguardUpdates(VanguardFundSnapshot(testDate, listOf(data), mapOf(data.name to setOf("CA", "US"))))
     expect(updates.industries).toEqual(emptyList())
     expect(
@@ -251,7 +250,7 @@ class EtfHoldingServiceTest {
   fun `cannot resolve a country by a shared ticker with an unconfirmed identity`() {
     val holding = createHolding(73L, "SU", "Suncor")
     val data = createHoldingData("Schneider Electric SE", "SU", null)
-    every { etfHoldingPersistenceService.findByTicker("SU") } returns listOf(holding)
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns listOf(holding)
     holdingIdentityService.answerPairs(mapOf(IdentityPair("Suncor", data.name, "SU") to false)::get)
     val updates = service.resolveVanguardUpdates(VanguardFundSnapshot(testDate, listOf(data), mapOf(data.name to setOf("FR"))))
     expect(updates.countries).toEqual(emptyList())
@@ -261,18 +260,41 @@ class EtfHoldingServiceTest {
   fun `should ask about every candidate pair of a snapshot in one batch`() {
     val first = createHoldingData("Õunake Grupp", "OUN", null)
     val second = createHoldingData("Škoda Auto Holding", "SKO", null)
-    every { etfHoldingPersistenceService.findByTicker("OUN") } returns listOf(createHolding(3L, "OUN", "Õunake"))
-    every { etfHoldingPersistenceService.findByTicker("SKO") } returns listOf(createHolding(5L, "SKO", "Škoda Auto"))
+    every { etfHoldingPersistenceService.findCandidates(listOf(first, second)) } returns
+      listOf(createHolding(3L, "OUN", "Õunake"), createHolding(5L, "SKO", "Škoda Auto"))
     every { etfHoldingPersistenceService.saveHoldings(any(), any(), any(), any()) } returns emptyMap()
     service.saveHoldings("VWCE", testDate, listOf(first, second))
     verify(exactly = 1) { holdingIdentityService.resolveAll(any()) }
   }
 
   @Test
+  fun `should look up the candidates of a whole import at once`() {
+    val imported = listOf(createHoldingData("Õunake Grupp", "OUN", null), createHoldingData("Škoda Auto Holding", "SKO", null))
+    every { etfHoldingPersistenceService.saveHoldings(any(), any(), any(), any()) } returns emptyMap()
+    service.saveHoldings("VWCE", testDate, imported)
+    verify(exactly = 1) { etfHoldingPersistenceService.findCandidates(imported) }
+  }
+
+  @Test
+  fun `should compare each holding only with candidates sharing its ticker or first word`() {
+    val pairs = slot<Collection<IdentityPair>>()
+    val first = createHoldingData("Orkla Grupp", null, null)
+    val second = createHoldingData("Skanska Holding", " ", null)
+    val orkla = createHolding(3L, " ", "Orkla").apply { applyDerivedFields() }
+    val skanska = createHolding(5L, null, "Skanska").apply { applyDerivedFields() }
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns listOf(orkla, skanska)
+    every { holdingIdentityService.resolveAll(capture(pairs)) } returns emptyMap()
+    every { etfHoldingPersistenceService.saveHoldings(any(), any(), any(), any()) } returns emptyMap()
+    service.saveHoldings("VWCE", testDate, listOf(first, second))
+    expect(pairs.captured.map { it.existingName to it.candidateName })
+      .toEqual(listOf("Orkla" to "Orkla Grupp", "Skanska" to "Skanska Holding"))
+  }
+
+  @Test
   fun `should hint the lower id when two candidates are both confirmed`() {
     val hints = slot<Map<Int, Long>>()
     val data = createHoldingData("Žalgiris Grupė AB", "ZAL", null)
-    every { etfHoldingPersistenceService.findByTicker("ZAL") } returns
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns
       listOf(createHolding(19L, "ZAL", "Žalgiris Grupė Holding"), createHolding(7L, "ZAL", "Žalgiris Grupė"))
     holdingIdentityService.answerPairs { it.candidateName == data.name && it.ticker == "ZAL" }
     every { etfHoldingPersistenceService.saveHoldings("VWCE", testDate, listOf(data), capture(hints)) } returns emptyMap()
@@ -291,7 +313,7 @@ class EtfHoldingServiceTest {
         createHolding(13L, "ZAL", "Žalgiris Bankas"),
         createHolding(17L, "ZAL", "Žalgiris"),
       )
-    every { etfHoldingPersistenceService.findByTicker("ZAL") } returns candidates
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns candidates
     holdingIdentityService.answerPairs(
       mapOf(
         IdentityPair("Žalgiris Energija", matched.name, "ZAL", null, null, "ZAL") to false,
@@ -308,7 +330,7 @@ class EtfHoldingServiceTest {
   fun `should pass both countries to the identity check`() {
     val pairs = slot<List<IdentityPair>>()
     val data = createHoldingData("MERCK", "MRK", null).copy(countryCode = "DE")
-    every { etfHoldingPersistenceService.findByTicker("MRK") } returns
+    every { etfHoldingPersistenceService.findCandidates(any()) } returns
       listOf(createHolding(8L, "MRK", "Merck & Co.").apply { countryCode = "US" })
     every { holdingIdentityService.resolveAll(capture(pairs)) } returns emptyMap()
     every { etfHoldingPersistenceService.saveHoldings(any(), any(), any(), any()) } returns emptyMap()

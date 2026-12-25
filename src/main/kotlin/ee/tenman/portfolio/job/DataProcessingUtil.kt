@@ -58,7 +58,7 @@ class DataProcessingUtil(
   private fun updateInstrumentPrice(instrument: Instrument) {
     val currentDate = LocalDate.now(clock)
     val dailyPrice = dailyPriceService.findLastDailyPrice(instrument, currentDate)
-    if (instrumentService.updateCurrentPrice(instrument.id, dailyPrice?.closePrice)) return
-    cacheInvalidationService.evictAllRelatedCaches(instrument.id, instrument.symbol)
+    instrumentService.updateCurrentPrice(instrument.id, dailyPrice?.closePrice)
+    cacheInvalidationService.evictAllRelatedCaches()
   }
 }

@@ -51,6 +51,7 @@ spring:
       connection-timeout: 20000
       leak-detection-threshold: 180000
   jpa:
+    open-in-view: false
     hibernate:
       ddl-auto: none # Use 'update' for development
     show-sql: false

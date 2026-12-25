@@ -46,7 +46,7 @@ class LogoOwnerService(
       return false
     }
     minioService.uploadLogo(uuid, image)
-    instrumentService.updateLogoSource(instrument.id, instrument.symbol, LogoSource.MANUAL)
+    instrumentService.updateLogoSource(instrument.id, LogoSource.MANUAL)
     log.info("Successfully replaced logo for instrument: ${instrument.symbol}")
     return true
   }

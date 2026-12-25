@@ -46,10 +46,10 @@ class EtfHoldingCountryService(
       updates
         .filter { isCurrent(it, today) }
         .groupBy { it.holdingUuid }
-        .toSortedMap()
         .values
         .mapNotNull { newest(it) }
-    return selected.count { apply(it) }
+    val holdings = etfHoldingRepository.findAllByUuidForUpdate(selected.map { it.holdingUuid }).associateBy { it.uuid }
+    return selected.count { apply(holdings[it.holdingUuid], it) }
   }
 
   @Transactional
@@ -85,8 +85,10 @@ class EtfHoldingCountryService(
     return null
   }
 
-  private fun apply(update: VanguardCountryUpdate): Boolean {
-    val holding = etfHoldingRepository.findByUuidForUpdate(update.holdingUuid)
+  private fun apply(
+    holding: EtfHolding?,
+    update: VanguardCountryUpdate,
+  ): Boolean {
     if (holding == null) {
       log.warn("Skipping Vanguard country for unresolved holding UUID ${update.holdingUuid}")
       return false

@@ -37,6 +37,7 @@ scrape_configs:
     static_configs:
       - targets: [redis-exporter:9121]
   - job_name: postgres
+    scrape_interval: 60s
     static_configs:
       - targets: [postgres-exporter:9187]
     metric_relabel_configs:
