@@ -20,7 +20,13 @@ const createCaches = () => {
       },
     }
   }
-  return { stores, put, open, delete: async (name: string) => stores.delete(name) }
+  return {
+    stores,
+    put,
+    open,
+    has: async (name: string) => stores.has(name),
+    delete: async (name: string) => stores.delete(name),
+  }
 }
 
 const start = async (version = VERSION) => {
@@ -190,6 +196,17 @@ describe('query snapshot', () => {
     expect(storage.stores.size).toBe(0)
   })
 
+  it('writes nothing after another window deleted it', async () => {
+    const other = await start()
+    const { client } = await start()
+    client.setQueryData(SUMMARY, { totalValue: 1234.5 })
+
+    await other.forgetSnapshot()
+    await settle()
+
+    expect(storage.stores.size).toBe(0)
+  })
+
   it('starts empty where the browser has no cache storage', async () => {
     vi.stubGlobal('caches', undefined)
     const { client, forgetSnapshot } = await start()
@@ -203,7 +220,7 @@ describe('query snapshot', () => {
 
   it('starts empty where the browser refuses the cache storage', async () => {
     const refuse = () => Promise.reject(new DOMException('The operation is insecure'))
-    vi.stubGlobal('caches', { open: refuse, delete: refuse })
+    vi.stubGlobal('caches', { open: refuse, has: refuse, delete: refuse })
     const { client, forgetSnapshot } = await start()
     client.setQueryData(SUMMARY, { totalValue: 1234.5 })
     await settle()

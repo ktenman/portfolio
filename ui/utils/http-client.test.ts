@@ -158,6 +158,13 @@ describe('httpClient', () => {
       expect([before, window.location.href.split('?')[0]]).toEqual(['', '/login'])
     })
 
+    it('should treat an answer that came from the login page as a 401', async () => {
+      const loginPage = new Response('<!doctype html><title>Logi sisse – õun</title>')
+      fetchMock.mockResolvedValue(Object.defineProperty(loginPage, 'redirected', { value: true }))
+      await expect(httpClient.get('/test')).rejects.toMatchObject({ status: 401 })
+      expect(window.location.href).toBe('/login?redirect=%2Fradio%2Fcatch-up%3Fday%3D2026-10-21')
+    })
+
     it('should throw ApiError with response data', async () => {
       fetchMock.mockResolvedValue(
         jsonResponse(
@@ -199,6 +206,14 @@ describe('httpClient', () => {
         status: 502,
         message: 'Bad Gateway',
         debugMessage: 'Request failed: /test',
+      })
+    })
+
+    it('should name the status when an error answer carries no text', async () => {
+      fetchMock.mockResolvedValue(new Response('', { status: 502 }))
+
+      await expect(httpClient.get('/test')).rejects.toMatchObject({
+        message: 'Request failed with status 502',
       })
     })
 

@@ -204,6 +204,14 @@ describe('DailyProfitCalendar', () => {
     expect(wrapper.findAll('.compact-row')[2].text()).toContain('Tue 9 Dec')
   })
 
+  it('should move on to a new latest day while no other day is picked', async () => {
+    const wrapper = createWrapper(createCalendarRows().slice(0, 7))
+
+    await wrapper.setProps({ rows: createCalendarRows() })
+
+    expect(selectedName(wrapper)).toBe('Tue 9 Dec 2025, +€700.00, +0.70%')
+  })
+
   it('should announce a day only when the date changes, not when its numbers refresh', async () => {
     const wrapper = createWrapper()
     await clickDay(wrapper, DAY.dec8)

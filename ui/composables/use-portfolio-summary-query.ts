@@ -214,7 +214,7 @@ export function usePortfolioSummaryQuery(
     rangeError,
     recalculationMessage,
     hasMoreData: hasNextPage,
-    fetchSummaries: fetchNextPage,
+    fetchSummaries: () => fetchNextPage({ cancelRefetch: false }),
     loadBenchmarks: () => {
       isBenchmarkNear.value = true
     },

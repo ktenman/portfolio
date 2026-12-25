@@ -90,7 +90,7 @@ export const useDailyProfitCalendar = (
       const isStep = previous !== undefined && shown !== previous
       announcement.value = isStep && current ? `Daily profit ${dates.value}` : ''
       if (isStep) previewDate.value = null
-      const isHeld = !isStep && day.value && day.value.kind !== 'missing'
+      const isHeld = !isStep && storedDate.value && day.value && day.value.kind !== 'missing'
       if (!current || isHeld) return
       remember(
         (shown > 0 && current.best ? current.best : current.days[current.days.length - 1]).date

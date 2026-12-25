@@ -74,6 +74,16 @@ describe('transactions-view', () => {
     expect(wrapper.findAll('.platform-buttons .platform-btn.active')).toHaveLength(2)
   })
 
+  it('should say that the transactions on screen could not be refreshed', async () => {
+    const wrapper = await open()
+    vi.mocked(transactionsService.getAll).mockRejectedValue(new Error('Bad Gateway'))
+
+    await wrapper.queryClient.refetchQueries({ queryKey: ['transactions'] })
+    await flushPromises()
+
+    expect(wrapper.find('[role="alert"]').text()).toBe('Bad Gateway')
+  })
+
   it('should filter by an Until date typed by hand', async () => {
     const wrapper = await open()
 

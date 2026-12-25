@@ -19,8 +19,6 @@ const MAX_AGE = 24 * 60 * 60 * 1000
 const SETTLE_TIME = 2000
 const DELETE_TIME = 1000
 
-let isForgotten = false
-
 const isKept = ({ queryKey: [page, part] }: { queryKey: QueryKey }) =>
   KEPT.includes(String(page)) && part !== LOADED_ON_DEMAND
 
@@ -44,7 +42,7 @@ const restore = async (client: QueryClient, version: string) => {
 }
 
 const save = async (client: QueryClient, version: string) => {
-  if (isForgotten || client.isFetching({ predicate: isKept })) return
+  if (client.isFetching({ predicate: isKept })) return
   const queries = dehydrate(client, {
     shouldDehydrateMutation: () => false,
     shouldDehydrateQuery: query => query.state.status === 'success' && isKept(query),
@@ -52,6 +50,7 @@ const save = async (client: QueryClient, version: string) => {
     .queries.sort((one, other) => other.state.dataUpdatedAt - one.state.dataUpdatedAt)
     .slice(0, MAX_QUERIES)
     .map(withFirstPage)
+  if (!(await caches.has(STORE))) return
   const cache = await caches.open(STORE)
   await cache.put(PATH, new Response(JSON.stringify({ version, queries })))
 }
@@ -68,7 +67,6 @@ export const keepSnapshot = async (client: QueryClient, version: string) => {
 }
 
 export const forgetSnapshot = async () => {
-  isForgotten = true
   const timeout = new Promise(resolve => setTimeout(resolve, DELETE_TIME))
   await Promise.race([globalThis.caches?.delete(STORE), timeout]).catch(() => undefined)
 }

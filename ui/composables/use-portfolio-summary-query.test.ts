@@ -4,7 +4,7 @@ import { flushPromises } from '@vue/test-utils'
 import { usePortfolioSummaryQuery } from './use-portfolio-summary-query'
 import { portfolioSummaryService } from '../services/api'
 import { STORAGE_KEYS } from '../constants'
-import { renderWithProviders } from '../tests/test-utils'
+import { deferred, renderWithProviders } from '../tests/test-utils'
 import type {
   IntradaySummaryPointDto,
   PortfolioSummaryDto,
@@ -404,6 +404,27 @@ describe('usePortfolioSummaryQuery', () => {
         },
         { timeout: 5000 }
       )
+    })
+
+    it('should finish a running refresh of the past days before asking for older ones', async () => {
+      const { queryResult, queryClient } = setupQuery()
+      await flushPromises()
+      const refresh = deferred<Page<PortfolioSummaryDto>>()
+      vi.mocked(portfolioSummaryService.getHistorical).mockReturnValueOnce(refresh.promise)
+      queryClient.invalidateQueries({ queryKey: ['portfolio-summary', 'historical'] })
+      await flushPromises()
+
+      queryResult.fetchSummaries()
+      const missed = createPortfolioSummaryDto({ date: '2023-12-28' })
+      refresh.resolve({ ...mockPage, content: [missed, ...mockHistoricalSummaries] })
+      await flushPromises()
+
+      expect(queryResult.sortedSummaries.value.map(({ date }) => date)).toEqual([
+        '2023-12-28',
+        '2023-12-29',
+        '2023-12-30',
+        '2023-12-31',
+      ])
     })
 
     it('should combine loading states correctly', async () => {
