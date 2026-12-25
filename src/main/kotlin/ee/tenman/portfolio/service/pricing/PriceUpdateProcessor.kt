@@ -1,14 +1,12 @@
 package ee.tenman.portfolio.service.pricing
 
-import ee.tenman.portfolio.domain.DailyPrice
-import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.ProviderName
+import ee.tenman.portfolio.exception.EntityNotFoundException
 import ee.tenman.portfolio.exception.PriceRefreshException
 import ee.tenman.portfolio.model.CollectionRun
+import ee.tenman.portfolio.repository.SavedPrice
 import ee.tenman.portfolio.scheduler.MarketPhaseDetectionService
-import ee.tenman.portfolio.service.instrument.InstrumentService
 import org.slf4j.Logger
-import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
 import java.math.BigDecimal
 import java.time.Clock
@@ -18,89 +16,59 @@ import java.time.LocalDate
 class PriceUpdateProcessor(
   private val marketPhaseDetectionService: MarketPhaseDetectionService,
   private val clock: Clock,
-  private val instrumentService: InstrumentService,
-  private val dailyPriceService: DailyPriceService,
-  private val priceSnapshotService: PriceSnapshotService,
+  private val priceRunService: PriceRunService,
 ) {
-  private val log = LoggerFactory.getLogger(javaClass)
-
   fun processPriceUpdates(
-    platform: Platform,
+    provider: ProviderName,
     log: Logger,
     fetchPrices: () -> Map<String, BigDecimal>,
-    processSymbol: (String, BigDecimal, Boolean, LocalDate) -> Boolean,
-    expectedSymbols: Set<String>? = null,
-    run: CollectionRun? = null,
+    run: CollectionRun,
   ) {
-    log.info("Starting ${platform.name} price update execution")
+    log.info("Starting $provider price update execution")
     val isWeekend = marketPhaseDetectionService.isWeekendPhase()
-
-    if (isWeekend) {
-      log.info("Skipping daily price save - weekend detected")
-    }
-
-    expectedSymbols?.forEach { run?.attempted(it) }
-    val prices = fetchPrices()
-    val requested = expectedSymbols?.size ?: prices.size
-    val today = LocalDate.now(clock)
-
-    var updatedCount = 0
-    var failedCount = 0
-
-    prices.forEach { (symbol, price) ->
-      if (price <= BigDecimal.ZERO) {
-        run?.failed(symbol, IllegalArgumentException("Nonpositive price for $symbol"))
-        failedCount++
-        return@forEach
+    if (isWeekend) log.info("Skipping daily price save - weekend detected")
+    run.expected.forEach { run.attempted(it) }
+    val fetched = fetchPrices()
+    val requested = run.expected.size
+    val prices = fetched.filterValues { it > BigDecimal.ZERO }
+    (fetched.keys - prices.keys).forEach { run.failed(it, IllegalArgumentException("Nonpositive price for $it")) }
+    prices.keys.forEach { run.fetched(it) }
+    val saved =
+      save(prices, provider, LocalDate.now(clock).takeUnless { isWeekend }, log) { symbol, error ->
+        log.warn("Failed to persist $provider price for $symbol: ${error.message}")
+        run.failed(symbol, error)
       }
-      run?.fetched(symbol)
-      runCatching { processSymbol(symbol, price, isWeekend, today) }
-        .onSuccess { changed ->
-          updatedCount++
-          run?.persisted(symbol, changed)
-        }.onFailure {
-          log.warn("Failed to persist $platform price for $symbol: ${it.message}")
-          run?.failed(symbol, it)
-          failedCount++
-        }
-    }
-
-    if (updatedCount == requested && failedCount == 0) {
-      log.info("Successfully Updated current prices for $updatedCount/${prices.size} instruments")
+    saved.forEach { run.persisted(it.symbol, it.changed) }
+    if (saved.size == requested && saved.size == fetched.size) {
+      log.info("Successfully Updated current prices for ${saved.size}/${fetched.size} instruments")
       return
     }
     val summary =
-      "$platform price refresh incomplete: requested=$requested, fetched=${prices.size}, " +
-        "persisted=$updatedCount, failed=${requested - updatedCount}"
-    if (updatedCount == 0) throw PriceRefreshException(summary)
+      "$provider price refresh incomplete: requested=$requested, fetched=${fetched.size}, " +
+        "persisted=${saved.size}, failed=${requested - saved.size}"
+    if (saved.isEmpty()) throw PriceRefreshException(summary)
     log.warn(summary)
   }
 
-  fun processSymbolUpdate(
-    symbol: String,
-    price: BigDecimal,
-    isWeekend: Boolean,
-    today: LocalDate,
+  private fun save(
+    prices: Map<String, BigDecimal>,
     provider: ProviderName,
-  ): Boolean {
-    val instrument = instrumentService.findBySymbol(symbol)
-    val changed = instrumentService.updateCurrentPrice(instrument.id, price)
-    priceSnapshotService.saveSnapshot(instrument, price, provider)
-    log.debug("Updated current price for $symbol: $price")
-    if (isWeekend) return changed
-    val dailyPrice =
-      DailyPrice(
-        instrument = instrument,
-        entryDate = today,
-        providerName = provider,
-        openPrice = price,
-        highPrice = price,
-        lowPrice = price,
-        closePrice = price,
-        volume = null,
-      )
-    dailyPriceService.saveDailyPrice(dailyPrice)
-    log.debug("Saved $provider daily price for $symbol: $price")
-    return changed
+    date: LocalDate?,
+    log: Logger,
+    fail: (String, Throwable) -> Unit,
+  ): List<SavedPrice> {
+    if (prices.isEmpty()) return emptyList()
+    val saved =
+      runCatching { priceRunService.save(prices, provider, date) }.getOrElse { error ->
+        if (prices.size == 1) {
+          fail(prices.keys.single(), error)
+          return emptyList()
+        }
+        log.warn("Failed to persist ${prices.size} $provider prices together, saving them one by one", error)
+        return prices.toList().flatMap { save(mapOf(it), provider, date, log, fail) }
+      }
+    val missing = prices.keys - saved.map { it.symbol }.toSet()
+    missing.forEach { fail(it, EntityNotFoundException("Instrument not found with symbol: $it")) }
+    return saved
   }
 }

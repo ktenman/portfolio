@@ -82,16 +82,6 @@ class SummaryCacheTest {
   }
 
   @Test
-  fun `should serve the recomputed platform summary from cache after a refresh`() {
-    every { summaryService.getCurrentDaySummaryForPlatforms(platforms) } returns summaryOn(LocalDate.of(2024, 3, 11))
-    platformSummaryCacheService.getCurrentDaySummaryForPlatforms(platforms)
-    every { summaryService.getCurrentDaySummaryForPlatforms(platforms) } returns summaryOn(LocalDate.of(2024, 3, 12))
-    platformSummaryCacheService.refreshCurrentDaySummaryForPlatforms(platforms)
-    val served = platformSummaryCacheService.getCurrentDaySummaryForPlatforms(platforms)
-    expect(served.entryDate).toEqual(LocalDate.of(2024, 3, 12))
-  }
-
-  @Test
   fun `should serve cached current day summary without recomputing when the day advances`() {
     every { summaryService.getCurrentDaySummary() } returns summaryOn(LocalDate.of(2024, 3, 11))
     currentDaySummaryCacheService.getCurrentDaySummary()
@@ -104,8 +94,8 @@ class SummaryCacheTest {
   fun `should overwrite cached current day summary with the latest day when refresh is invoked`() {
     every { summaryService.getCurrentDaySummary() } returns summaryOn(LocalDate.of(2024, 3, 11))
     currentDaySummaryCacheService.getCurrentDaySummary()
-    every { summaryService.getCurrentDaySummary() } returns summaryOn(LocalDate.of(2024, 3, 12))
-    currentDaySummaryCacheService.refreshCurrentDaySummary()
+    every { summaryService.summarizeToday(emptyList()) } returns summaryOn(LocalDate.of(2024, 3, 12))
+    currentDaySummaryCacheService.refreshCurrentDaySummary(emptyList())
     val servedAfterRefresh = currentDaySummaryCacheService.getCurrentDaySummary()
     expect(servedAfterRefresh.entryDate).toEqual(LocalDate.of(2024, 3, 12))
   }
@@ -114,11 +104,22 @@ class SummaryCacheTest {
   fun `should keep serving the refreshed day from cache after the clock advances again`() {
     every { summaryService.getCurrentDaySummary() } returns summaryOn(LocalDate.of(2024, 3, 11))
     currentDaySummaryCacheService.getCurrentDaySummary()
-    every { summaryService.getCurrentDaySummary() } returns summaryOn(LocalDate.of(2024, 3, 12))
-    currentDaySummaryCacheService.refreshCurrentDaySummary()
+    every { summaryService.summarizeToday(emptyList()) } returns summaryOn(LocalDate.of(2024, 3, 12))
+    currentDaySummaryCacheService.refreshCurrentDaySummary(emptyList())
     every { summaryService.getCurrentDaySummary() } returns summaryOn(LocalDate.of(2024, 3, 13))
     val servedFromCache = currentDaySummaryCacheService.getCurrentDaySummary()
     expect(servedFromCache.entryDate).toEqual(LocalDate.of(2024, 3, 12))
+  }
+
+  @Test
+  fun `should recompute the platform summary of today because its price is live`() {
+    val today = LocalDate.of(2027, 1, 1)
+    every { clock.zone } returns ZoneOffset.UTC
+    every { clock.instant() } returns today.atTime(9, 41).toInstant(ZoneOffset.UTC)
+    every { summaryService.getSummaryForPlatformsOnDate(platforms, today) } returns summaryOn(today)
+    platformSummaryCacheService.getSummaryForPlatformsOnDate(platforms, today)
+    platformSummaryCacheService.getSummaryForPlatformsOnDate(platforms, today)
+    verify(exactly = 2) { summaryService.getSummaryForPlatformsOnDate(platforms, today) }
   }
 
   @Test

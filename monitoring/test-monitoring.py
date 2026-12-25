@@ -401,7 +401,9 @@ def check_postgres():
         run('docker', 'run', '-d', '--name', exporter, '--network', network, '--network-alias', 'postgres-exporter',
             *[flag for name, value in environment.items() for flag in ('-e', f'{name}={value}')],
             services['postgres-exporter']['image'], *services['postgres-exporter'].get('command', []))
-        run('docker', 'run', '-d', '--name', prometheus, '--network', network, '-v', f'{ROOT}:/etc/prometheus:ro', PROMETHEUS)
+        run('docker', 'run', '-d', '--name', prometheus, '--network', network, '-v', f'{ROOT}:/etc/prometheus:ro', '--entrypoint', 'sh', PROMETHEUS, '-c',
+            "sed 's/scrape_interval: .*/scrape_interval: 5s/' /etc/prometheus/prometheus.yml > /tmp/prometheus.yml && "
+            'exec prometheus --config.file=/tmp/prometheus.yml --storage.tsdb.path=/tmp/data')
         wait_for(lambda: slept('pg_stat_statements_query_id'), timeout=60)
         run(*psql, 'SELECT pg_sleep(0.3)')
         wait_for(lambda: slowest and all(slept(target['expr']) for target in slowest[0]['targets']), timeout=60)

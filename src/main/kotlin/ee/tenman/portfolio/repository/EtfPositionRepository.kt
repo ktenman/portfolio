@@ -1,7 +1,6 @@
 package ee.tenman.portfolio.repository
 
 import ee.tenman.portfolio.domain.EtfPosition
-import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.model.holding.HoldingPositionRow
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Modifying
@@ -12,13 +11,9 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDate
 
 @Repository
-interface EtfPositionRepository : JpaRepository<EtfPosition, Long> {
-  fun findByEtfInstrumentAndHoldingIdAndSnapshotDate(
-    etfInstrument: Instrument,
-    holdingId: Long,
-    snapshotDate: LocalDate,
-  ): EtfPosition?
-
+interface EtfPositionRepository :
+  JpaRepository<EtfPosition, Long>,
+  EtfPositionQueries {
   fun existsByEtfInstrumentSymbol(symbol: String): Boolean
 
   @Query("SELECT MAX(ep.snapshotDate) FROM EtfPosition ep WHERE ep.etfInstrument.symbol = :symbol")

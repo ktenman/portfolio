@@ -20,6 +20,7 @@ READS = [
     '/api/transactions?platforms=LIGHTYEAR&fromDate=2025-01-01&untilDate=2025-12-31',
     '/api/transactions/platforms',
     '/api/portfolio-summary/current',
+    '/api/portfolio-summary/current?platforms=LIGHTYEAR',
     '/api/portfolio-summary/historical?page=0&size=30',
     '/api/portfolio-summary/series',
     '/api/portfolio-summary/intraday',

@@ -4,17 +4,18 @@ import ee.tenman.portfolio.common.orNotFound
 import ee.tenman.portfolio.common.orNull
 import ee.tenman.portfolio.domain.AiModel
 import ee.tenman.portfolio.domain.EtfHolding
-import ee.tenman.portfolio.domain.EtfPosition
 import ee.tenman.portfolio.domain.GicsIndustry
 import ee.tenman.portfolio.domain.HoldingBlockKey
 import ee.tenman.portfolio.domain.IndustrySector
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.domain.SectorSource
+import ee.tenman.portfolio.domain.foldCase
 import ee.tenman.portfolio.dto.HoldingData
 import ee.tenman.portfolio.dto.requireImportable
 import ee.tenman.portfolio.repository.EtfHoldingRepository
 import ee.tenman.portfolio.repository.EtfPositionRepository
 import ee.tenman.portfolio.repository.InstrumentRepository
+import ee.tenman.portfolio.repository.WeightedPosition
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Propagation
@@ -40,22 +41,37 @@ class EtfHoldingPersistenceService(
     holdings.requireImportable(etfSymbol, date)
     val etf = findOrCreateEtf(etfSymbol)
     log.info("Saving ${holdings.size} holdings for ETF $etfSymbol on $date")
-    val resolved = holdings.mapIndexed { index, holdingData -> holdingData to resolveHolding(holdingData, reuseHints[index]) }
-    val rowsByHolding = resolved.groupBy { (_, holding) -> holding.id }
-    rowsByHolding.values.forEach { upsertPosition(etf, date, it) }
-    etfPositionRepository.deleteMissingHoldings(etf.id, date, rowsByHolding.keys)
-    log.info("Saved ${holdings.size} holdings as ${rowsByHolding.size} positions for ETF $etfSymbol on $date")
+    val resolved = resolveHoldings(holdings, reuseHints)
+    val positions = sumPositions(resolved)
+    etfPositionRepository.upsertPositions(etf.id, date, positions)
+    etfPositionRepository.deleteMissingHoldings(etf.id, date, positions.map { it.holdingId }.toSet())
+    log.info("Saved ${holdings.size} holdings as ${positions.size} positions for ETF $etfSymbol on $date")
     return resolved.associate { (holdingData, holding) -> holdingData.name to holding }
   }
 
+  private fun resolveHoldings(
+    holdings: List<HoldingData>,
+    reuseHints: Map<Int, Long>,
+  ): List<Pair<HoldingData, EtfHolding>> {
+    val hinted = etfHoldingRepository.findAllById(reuseHints.values).associateBy { it.id }
+    val named = etfHoldingRepository.findByFoldedNameIn(holdings.map { foldCase(it.name) }).associateBy { foldCase(it.name) }
+    return holdings.mapIndexed { index, holdingData ->
+      holdingData to resolveHolding(holdingData, hinted[reuseHints[index]] ?: named[foldCase(holdingData.name)])
+    }
+  }
+
+  private fun sumPositions(resolved: List<Pair<HoldingData, EtfHolding>>): List<WeightedPosition> =
+    resolved
+      .groupBy({ (_, holding) -> holding.id }, { (holdingData, _) -> holdingData })
+      .map { (holdingId, rows) -> WeightedPosition(holdingId, rows.sumOf { it.weight }, rows.minOf { it.rank }) }
+
   private fun resolveHolding(
     holdingData: HoldingData,
-    reuseHoldingId: Long?,
+    existing: EtfHolding?,
   ): EtfHolding {
-    val hinted = reuseHoldingId?.let { etfHoldingRepository.findById(it).orNull() }
-    if (hinted != null) {
+    if (existing != null) {
       applySourceFields(
-        hinted,
+        existing,
         holdingData.ticker,
         holdingData.sector,
         holdingData.countryCode,
@@ -63,7 +79,7 @@ class EtfHoldingPersistenceService(
         holdingData.sectorSource,
         holdingData.industry,
       )
-      return hinted
+      return existing
     }
     return findOrCreateHolding(
       holdingData.name,
@@ -74,22 +90,6 @@ class EtfHoldingPersistenceService(
       holdingData.sectorSource,
       holdingData.industry,
     )
-  }
-
-  private fun upsertPosition(
-    etf: Instrument,
-    date: LocalDate,
-    rows: List<Pair<HoldingData, EtfHolding>>,
-  ) {
-    val holding = rows.first().second
-    val weight = rows.sumOf { it.first.weight }
-    val rank = rows.minOf { it.first.rank }
-    val position =
-      etfPositionRepository.findByEtfInstrumentAndHoldingIdAndSnapshotDate(etf, holding.id, date)
-        ?: EtfPosition(etfInstrument = etf, holding = holding, snapshotDate = date, weightPercentage = weight, positionRank = rank)
-    position.weightPercentage = weight
-    position.positionRank = rank
-    etfPositionRepository.save(position)
   }
 
   @Transactional
@@ -114,14 +114,11 @@ class EtfHoldingPersistenceService(
   }
 
   @Transactional(readOnly = true)
-  fun findByNameBlockKey(name: String): List<EtfHolding> {
-    val blockKey = HoldingBlockKey.of(name)
-    if (blockKey.isEmpty()) return emptyList()
-    return etfHoldingRepository.findByNameBlockKey(blockKey)
-  }
-
-  @Transactional(readOnly = true)
-  fun findByTicker(ticker: String): List<EtfHolding> = etfHoldingRepository.findByTicker(ticker)
+  fun findCandidates(holdings: List<HoldingData>): List<EtfHolding> =
+    etfHoldingRepository.findByTickerInOrNameBlockKeyIn(
+      holdings.mapNotNull { it.ticker }.filter { it.isNotBlank() }.toSet(),
+      holdings.map { HoldingBlockKey.of(it.name) }.filter { it.isNotEmpty() }.toSet(),
+    )
 
   private fun applySourceFields(
     holding: EtfHolding,

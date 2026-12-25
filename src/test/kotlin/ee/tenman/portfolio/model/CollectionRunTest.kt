@@ -1,7 +1,6 @@
 package ee.tenman.portfolio.model
 
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
-import ch.tutteli.atrium.api.fluent.en_GB.toThrow
 import ch.tutteli.atrium.api.verbs.expect
 import org.junit.jupiter.api.Test
 
@@ -45,12 +44,5 @@ class CollectionRunTest {
     val run = CollectionRun(listOf("Ärikinnisvara"))
     run.persisted("Ärikinnisvara", changed = false)
     expect(run.result().persisted).toEqual(setOf("Ärikinnisvara"))
-  }
-
-  @Test
-  fun `should record persistence only after durable callback succeeds`() {
-    val run = CollectionRun(listOf("A")) { throw IllegalStateException("database unavailable") }
-    expect { run.persisted("A") }.toThrow<IllegalStateException>()
-    expect(run.result().persisted).toEqual(emptySet())
   }
 }

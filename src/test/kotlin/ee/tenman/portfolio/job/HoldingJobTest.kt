@@ -6,6 +6,7 @@ import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.blackrock.BlackRockFund
 import ee.tenman.portfolio.blackrock.BlackRockHoldingsService
 import ee.tenman.portfolio.configuration.HoldingReconciliationProperties
+import ee.tenman.portfolio.domain.CollectionKey
 import ee.tenman.portfolio.dto.HoldingData
 import ee.tenman.portfolio.model.CollectionRunResult
 import ee.tenman.portfolio.model.ReconciliationResult
@@ -78,6 +79,7 @@ class HoldingReconciliationJobTest {
 
 class CsusHoldingsRetrievalJobTest {
   private val collections = mutableListOf<CollectionRunResult>()
+  private val monitor = monitorForTests(collections)
   private val jobTransactionService = mockk<JobTransactionService>(relaxed = true)
   private val blackRockHoldingsService = mockk<BlackRockHoldingsService>()
   private val etfHoldingService = mockk<EtfHoldingService>()
@@ -90,7 +92,7 @@ class CsusHoldingsRetrievalJobTest {
       etfHoldingService,
       etfBreakdownService,
       clock,
-      monitorForTests(collections),
+      monitor,
     )
 
   private val today = LocalDate.of(2026, 6, 13)
@@ -109,6 +111,20 @@ class CsusHoldingsRetrievalJobTest {
 
     verify(exactly = 1) { etfHoldingService.saveHoldings(symbol, today, holdings) }
     expect(collections.single().persisted).toContainExactly(symbol)
+  }
+
+  @Test
+  fun `should skip the startup import when the last full collection is still current`() {
+    every { monitor.current(CollectionKey.BLACKROCK_HOLDINGS, listOf(symbol)) } returns true
+    job.runStartupJob()
+    verify(exactly = 0) { blackRockHoldingsService.fetchHoldings(any()) }
+  }
+
+  @Test
+  fun `should import at startup when the last full collection is outdated`() {
+    every { blackRockHoldingsService.fetchHoldings(BlackRockFund.CSUS) } returns emptyList()
+    job.runStartupJob()
+    verify(exactly = 1) { blackRockHoldingsService.fetchHoldings(BlackRockFund.CSUS) }
   }
 
   @Test

@@ -39,9 +39,8 @@ data class CollectionRunResult(
 
 class CollectionRun(
   symbols: Collection<String>,
-  private val onPersisted: (String) -> Unit = {},
 ) {
-  private val expected = symbols.toSet()
+  val expected = symbols.toSet()
   private val attempted = mutableSetOf<String>()
   private val fetched = mutableSetOf<String>()
   private val persisted = mutableSetOf<String>()
@@ -70,8 +69,6 @@ class CollectionRun(
       "Collection persistence must be recorded after the transaction commits"
     }
     if (changed) this.changed.add(symbol)
-    if (symbol in persisted) return
-    onPersisted(symbol)
     attempted.add(symbol)
     fetched.add(symbol)
     persisted.add(symbol)

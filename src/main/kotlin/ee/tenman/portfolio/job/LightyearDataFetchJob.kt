@@ -28,6 +28,11 @@ class LightyearDataFetchJob(
   private val log = LoggerFactory.getLogger(javaClass)
 
   @Scheduled(initialDelay = CollectionSchedules.HOLDINGS_STARTUP_SECONDS * 1000, fixedDelay = Long.MAX_VALUE)
+  fun runStartupJob() {
+    if (collectionMonitor.current(CollectionKey.LIGHTYEAR_HOLDINGS, properties.getHoldingsSymbols())) return
+    runJob()
+  }
+
   @Scheduled(cron = CollectionSchedules.LIGHTYEAR_HOLDINGS_CRON, zone = CollectionSchedules.TIME_ZONE)
   fun runJob() {
     log.info("Running Lightyear data fetch job for ${properties.etfs.size} ETFs")

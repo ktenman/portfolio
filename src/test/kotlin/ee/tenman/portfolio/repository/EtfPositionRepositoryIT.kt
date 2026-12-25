@@ -5,6 +5,7 @@ import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.fluent.en_GB.toHaveSize
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.configuration.IntegrationTest
+import ee.tenman.portfolio.domain.EtfHolding
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.job.TransactionRunner
 import jakarta.annotation.Resource
@@ -14,6 +15,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.core.io.ClassPathResource
 import org.springframework.jdbc.datasource.init.ScriptUtils
+import java.math.BigDecimal
 import java.time.LocalDate
 import javax.sql.DataSource
 
@@ -83,6 +85,32 @@ class EtfPositionRepositoryIT {
   fun `should return no snapshot date for a fund without positions`(symbol: String) {
     transactionRunner.runInTransaction { saveFund("EMPTY:GER:EUR") }
     expect(etfPositionRepository.findLatestSnapshotDate(symbol)).toEqual(null)
+  }
+
+  @Test
+  fun `should insert new positions and overwrite changed ones of the same snapshot`() {
+    val fund = saveFund("VWCE")
+    val date = LocalDate.of(2026, 12, 18)
+    val (first, second) = etfHoldingRepository.saveAll(listOf(EtfHolding(name = "Õunake"), EtfHolding(name = "Škoda")))
+    etfPositionRepository.upsertPositions(fund.id, date, listOf(WeightedPosition(first.id, BigDecimal("7.5"), 1)))
+    etfPositionRepository.upsertPositions(
+      fund.id,
+      date,
+      listOf(WeightedPosition(first.id, BigDecimal("6.25"), 2), WeightedPosition(second.id, BigDecimal("8.123456789012"), 1)),
+    )
+    val stored = etfPositionRepository.findLatestPositionsByEtfIds(listOf(fund.id)).sortedBy { it.positionRank }
+    expect(stored.map { it.holding.name to it.weightPercentage.stripTrailingZeros() })
+      .toContainExactly("Škoda" to BigDecimal("8.123456789012"), "Õunake" to BigDecimal("6.25"))
+  }
+
+  @Test
+  fun `cannot rewrite a position whose weight and rank stay the same`() {
+    val fund = saveFund("VWCE")
+    val holding = etfHoldingRepository.save(EtfHolding(name = "Õunake"))
+    val position = WeightedPosition(holding.id, BigDecimal("7.5"), 1)
+    etfPositionRepository.upsertPositions(fund.id, LocalDate.of(2026, 12, 18), listOf(position))
+    etfPositionRepository.upsertPositions(fund.id, LocalDate.of(2026, 12, 18), listOf(position))
+    expect(etfPositionRepository.findAll().map { it.version }).toContainExactly(0L)
   }
 
   @Test

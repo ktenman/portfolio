@@ -19,7 +19,9 @@ import ee.tenman.portfolio.service.pricing.InstrumentMinutePriceService
 import ee.tenman.portfolio.service.summary.CurrentDaySummaryCacheService
 import ee.tenman.portfolio.service.summary.IntradaySummaryService
 import ee.tenman.portfolio.service.summary.PlatformSummaryCacheService
+import ee.tenman.portfolio.service.summary.SummaryService
 import ee.tenman.portfolio.service.transaction.TransactionService
+import ee.tenman.portfolio.testing.fixture.TransactionFixtures
 import io.mockk.Runs
 import io.mockk.every
 import io.mockk.just
@@ -34,6 +36,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 class CurrentDaySummaryRefreshJobTest {
+  private val summaryService = mockk<SummaryService>(relaxed = true)
   private val currentDayCache = mockk<CurrentDaySummaryCacheService>(relaxed = true)
   private val platformCache = mockk<PlatformSummaryCacheService>(relaxed = true)
   private val transactionService = mockk<TransactionService>()
@@ -42,6 +45,7 @@ class CurrentDaySummaryRefreshJobTest {
   private val liveUpdates = mockk<LiveUpdateService>(relaxed = true)
   private val job =
     CurrentDaySummaryRefreshJob(
+      summaryService,
       currentDayCache,
       platformCache,
       intradaySummaryService,
@@ -52,14 +56,15 @@ class CurrentDaySummaryRefreshJobTest {
 
   @Test
   fun `should refresh current day summary cache when scheduled refresh runs`() {
-    every { transactionService.getDistinctPlatforms() } returns listOf(Platform.LHV)
+    every { transactionService.getAllTransactions() } returns listOf(tradeOn(Platform.LHV))
     job.refresh()
-    verify { currentDayCache.refreshCurrentDaySummary() }
+    verify { currentDayCache.refreshCurrentDaySummary(any()) }
   }
 
   @Test
   fun `should capture instrument prices before refreshing summaries`() {
-    every { currentDayCache.refreshCurrentDaySummary() } throws RuntimeException("summary unavailable")
+    every { transactionService.getAllTransactions() } returns emptyList()
+    every { currentDayCache.refreshCurrentDaySummary(any()) } throws RuntimeException("summary unavailable")
 
     job.refresh()
 
@@ -69,26 +74,25 @@ class CurrentDaySummaryRefreshJobTest {
   @Test
   fun `should refresh summaries when instrument price capture fails`() {
     every { instrumentMinutePriceService.record() } throws RuntimeException("capture unavailable")
-    every { transactionService.getDistinctPlatforms() } returns emptyList()
+    every { transactionService.getAllTransactions() } returns emptyList()
 
     job.refresh()
 
-    verify { currentDayCache.refreshCurrentDaySummary() }
+    verify { currentDayCache.refreshCurrentDaySummary(any()) }
   }
 
   @Test
   fun `should reuse the unfiltered summary for every known platform so it cannot be computed twice`() {
-    val platforms = listOf(Platform.TRADING212, Platform.TREZOR)
     val summary = summaryOn(LocalDate.of(2024, 3, 11))
-    every { currentDayCache.refreshCurrentDaySummary() } returns summary
-    every { transactionService.getDistinctPlatforms() } returns platforms
+    every { currentDayCache.refreshCurrentDaySummary(any()) } returns summary
+    every { transactionService.getAllTransactions() } returns listOf(tradeOn(Platform.TRADING212), tradeOn(Platform.TREZOR))
     job.refresh()
-    verify { platformCache.putCurrentDaySummaryForPlatforms(platforms, summary) }
+    verify { platformCache.putCurrentDaySummaryForPlatforms(listOf(Platform.TRADING212, Platform.TREZOR), summary) }
   }
 
   @Test
   fun `should dont cache any platform summary when no transactions exist`() {
-    every { transactionService.getDistinctPlatforms() } returns emptyList()
+    every { transactionService.getAllTransactions() } returns emptyList()
     job.refresh()
     verify(exactly = 0) { platformCache.putCurrentDaySummaryForPlatforms(any(), any()) }
   }
@@ -96,8 +100,8 @@ class CurrentDaySummaryRefreshJobTest {
   @Test
   fun `should record an intraday snapshot of the refreshed summary`() {
     val summary = summaryOn(LocalDate.of(2024, 3, 11))
-    every { currentDayCache.refreshCurrentDaySummary() } returns summary
-    every { transactionService.getDistinctPlatforms() } returns listOf(Platform.LHV)
+    every { currentDayCache.refreshCurrentDaySummary(any()) } returns summary
+    every { transactionService.getAllTransactions() } returns listOf(tradeOn(Platform.LHV))
     job.refresh()
     verify { intradaySummaryService.record(summary) }
   }
@@ -106,24 +110,34 @@ class CurrentDaySummaryRefreshJobTest {
   fun `should record an intraday snapshot for every platform holding transactions`() {
     val lhv = summaryOn(LocalDate.of(2024, 3, 12))
     val lightyear = summaryOn(LocalDate.of(2024, 3, 13))
-    every { currentDayCache.refreshCurrentDaySummary() } returns summaryOn(LocalDate.of(2024, 3, 11))
-    every { transactionService.getDistinctPlatforms() } returns listOf(Platform.LHV, Platform.LIGHTYEAR)
-    every { platformCache.refreshCurrentDaySummaryForPlatforms(listOf(Platform.LHV)) } returns lhv
-    every { platformCache.refreshCurrentDaySummaryForPlatforms(listOf(Platform.LIGHTYEAR)) } returns lightyear
+    val trades = listOf(tradeOn(Platform.LHV), tradeOn(Platform.LIGHTYEAR))
+    every { currentDayCache.refreshCurrentDaySummary(any()) } returns summaryOn(LocalDate.of(2024, 3, 11))
+    every { transactionService.getAllTransactions() } returns trades
+    every { summaryService.summarizeToday(trades.take(1)) } returns lhv
+    every { summaryService.summarizeToday(trades.takeLast(1)) } returns lightyear
     job.refresh()
     verify(exactly = 1) { intradaySummaryService.record(lhv, Platform.LHV) }
     verify(exactly = 1) { intradaySummaryService.record(lightyear, Platform.LIGHTYEAR) }
   }
 
   @Test
+  fun `should cache the summary of a single platform holding transactions`() {
+    val lhv = summaryOn(LocalDate.of(2024, 3, 12))
+    val trades = listOf(tradeOn(Platform.LHV), tradeOn(Platform.LIGHTYEAR))
+    every { transactionService.getAllTransactions() } returns trades
+    every { summaryService.summarizeToday(trades.take(1)) } returns lhv
+    job.refresh()
+    verify { platformCache.putCurrentDaySummaryForPlatforms(listOf(Platform.LHV), lhv) }
+  }
+
+  @Test
   fun `should record the second platform when the first platform summary throws`() {
     val binance = summaryOn(LocalDate.of(2024, 3, 13))
-    every { currentDayCache.refreshCurrentDaySummary() } returns summaryOn(LocalDate.of(2024, 3, 11))
-    every { transactionService.getDistinctPlatforms() } returns listOf(Platform.LHV, Platform.TREZOR)
-    every {
-      platformCache.refreshCurrentDaySummaryForPlatforms(listOf(Platform.LHV))
-    } throws RuntimeException("price provider unavailable")
-    every { platformCache.refreshCurrentDaySummaryForPlatforms(listOf(Platform.TREZOR)) } returns binance
+    val trades = listOf(tradeOn(Platform.LHV), tradeOn(Platform.TREZOR))
+    every { currentDayCache.refreshCurrentDaySummary(any()) } returns summaryOn(LocalDate.of(2024, 3, 11))
+    every { transactionService.getAllTransactions() } returns trades
+    every { summaryService.summarizeToday(trades.take(1)) } throws RuntimeException("price provider unavailable")
+    every { summaryService.summarizeToday(trades.takeLast(1)) } returns binance
     job.refresh()
     verify { intradaySummaryService.record(binance, Platform.TREZOR) }
   }
@@ -131,48 +145,59 @@ class CurrentDaySummaryRefreshJobTest {
   @Test
   fun `should still record an intraday snapshot when caching platform summaries throws`() {
     val summary = summaryOn(LocalDate.of(2024, 3, 11))
-    every { currentDayCache.refreshCurrentDaySummary() } returns summary
-    every { transactionService.getDistinctPlatforms() } throws RuntimeException("database unavailable")
+    every { currentDayCache.refreshCurrentDaySummary(any()) } returns summary
+    every { transactionService.getAllTransactions() } returns listOf(tradeOn(Platform.LHV))
+    every { platformCache.putCurrentDaySummaryForPlatforms(any(), any()) } throws RuntimeException("cache unavailable")
     job.refresh()
     verify { intradaySummaryService.record(summary) }
   }
 
   @Test
   fun `should dont propagate failures when recording the intraday snapshot throws`() {
-    every { transactionService.getDistinctPlatforms() } returns listOf(Platform.LHV)
+    every { transactionService.getAllTransactions() } returns listOf(tradeOn(Platform.LHV))
     every { intradaySummaryService.record(any()) } throws RuntimeException("database unavailable")
     job.refresh()
-    verify { currentDayCache.refreshCurrentDaySummary() }
+    verify { currentDayCache.refreshCurrentDaySummary(any()) }
   }
 
   @Test
   fun `should not propagate failures when the cache refresh throws`() {
-    every { currentDayCache.refreshCurrentDaySummary() } throws RuntimeException("price provider unavailable")
+    every { transactionService.getAllTransactions() } returns emptyList()
+    every { currentDayCache.refreshCurrentDaySummary(any()) } throws RuntimeException("price provider unavailable")
     job.refresh()
-    verify { currentDayCache.refreshCurrentDaySummary() }
+    verify { currentDayCache.refreshCurrentDaySummary(any()) }
   }
 
   @Test
-  fun `should still refresh the unfiltered summary when resolving platforms throws`() {
-    every { transactionService.getDistinctPlatforms() } throws RuntimeException("database unavailable")
+  fun `should not announce a summary when loading the transactions throws`() {
+    every { transactionService.getAllTransactions() } throws RuntimeException("database unavailable")
     job.refresh()
-    verify { currentDayCache.refreshCurrentDaySummary() }
+    verify(exactly = 0) { liveUpdates.publish(any()) }
   }
 
   @Test
   fun `should announce the refreshed summary to live update subscribers`() {
-    every { currentDayCache.refreshCurrentDaySummary() } returns summaryOn(LocalDate.of(2026, 9, 27))
-    every { transactionService.getDistinctPlatforms() } returns emptyList()
+    every { currentDayCache.refreshCurrentDaySummary(any()) } returns summaryOn(LocalDate.of(2026, 9, 27))
+    every { transactionService.getAllTransactions() } returns emptyList()
     job.refresh()
     verify { liveUpdates.publish(LiveUpdate.SUMMARY) }
   }
 
   @Test
   fun `should not announce a summary that failed to refresh`() {
-    every { currentDayCache.refreshCurrentDaySummary() } throws IllegalStateException("cache unavailable")
+    every { transactionService.getAllTransactions() } returns emptyList()
+    every { currentDayCache.refreshCurrentDaySummary(any()) } throws IllegalStateException("cache unavailable")
     job.refresh()
     verify(exactly = 0) { liveUpdates.publish(any()) }
   }
+
+  private fun tradeOn(platform: Platform) =
+    TransactionFixtures.createBuyTransaction(
+      TransactionFixtures.createInstrument(),
+      BigDecimal("3.5"),
+      BigDecimal("41"),
+      platform = platform,
+    )
 
   private fun summaryOn(date: LocalDate): PortfolioDailySummary =
     PortfolioDailySummary(

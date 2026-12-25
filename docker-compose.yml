@@ -4,6 +4,13 @@ x-logging: &logging
     max-size: 10m
     max-file: "3"
 
+x-healthcheck: &healthcheck
+  interval: 30s
+  timeout: 3s
+  retries: 3
+  start_period: 30s
+  start_interval: 1s
+
 services:
   postgres:
     logging: *logging
@@ -45,10 +52,8 @@ services:
     volumes:
       - redis_data:/data
     healthcheck:
+      <<: *healthcheck
       test: [ "CMD", "redis-cli", "ping" ]
-      interval: 3s
-      timeout: 1s
-      retries: 5
     restart: always
     mem_limit: 512m
 
@@ -62,10 +67,8 @@ services:
     volumes:
       - auth_redis_data:/data
     healthcheck:
+      <<: *healthcheck
       test: [ "CMD", "redis-cli", "ping" ]
-      interval: 3s
-      timeout: 1s
-      retries: 5
     restart: always
     mem_limit: 128m
     networks:
@@ -78,14 +81,12 @@ services:
     environment:
       AWS_ACCESS_KEY_ID: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
       AWS_SECRET_ACCESS_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
-    command: mini -dir=/data -s3.port=9000 -s3.autoCreateBucket=false -s3.iam=false -s3.port.iceberg=0 -s3.port.lance=0 -webdav=false -master.telemetry=false
+    command: mini -dir=/data -s3.port=9000 -s3.autoCreateBucket=false -s3.iam=false -s3.port.iceberg=0 -s3.port.lance=0 -webdav=false -master.telemetry=false -master.resumeState=false
     volumes:
       - seaweedfs_data:/data
     healthcheck:
+      <<: *healthcheck
       test: [ 'CMD-SHELL', 'wget -S -O /dev/null http://127.0.0.1:9000/ 2>&1 | grep -q "HTTP/1.1 403"' ]
-      interval: 5s
-      timeout: 5s
-      retries: 5
     restart: always
 
   backend:
@@ -135,11 +136,9 @@ services:
     restart: always
     mem_limit: 2048m
     healthcheck:
+      <<: *healthcheck
       test: [ "CMD-SHELL", "curl -f http://localhost:9090/actuator/health || exit 1" ]
-      interval: 8s
-      timeout: 2s
-      retries: 15
-      start_period: 60s
+      start_period: 90s
 
   frontend:
     logging: *logging
@@ -149,10 +148,8 @@ services:
       - backend
     restart: always
     healthcheck:
+      <<: *healthcheck
       test: [ "CMD-SHELL", "wget -q --spider http://127.0.0.1:80 || exit 1" ]
-      interval: 3s
-      timeout: 1s
-      retries: 5
 
   auth:
     logging: *logging
@@ -199,10 +196,8 @@ services:
       - torrent
     restart: always
     healthcheck:
+      <<: *healthcheck
       test: [ "CMD", "curl", "-f", "http://localhost:80/healthz" ]
-      interval: 12s
-      timeout: 3s
-      retries: 5
 
   transmission:
     logging: *logging
@@ -226,11 +221,8 @@ services:
     image: ktenman/cloudflare-bypass-proxy:latest
     restart: always
     healthcheck:
+      <<: *healthcheck
       test: [ 'CMD-SHELL', 'node -e "require(\"http\").get(\"http://localhost:3000/health\", (res) => process.exit(res.statusCode === 200 ? 0 : 1))"' ]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 5s
     mem_limit: 256m
     environment:
       NODE_ENV: production
@@ -392,11 +384,8 @@ services:
     mem_limit: 128m
     restart: unless-stopped
     healthcheck:
+      <<: *healthcheck
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"]
-      interval: 15s
-      timeout: 3s
-      retries: 3
-      start_period: 20s
 
   prometheus:
     logging: *logging
@@ -423,11 +412,8 @@ services:
     mem_limit: 512m
     restart: unless-stopped
     healthcheck:
+      <<: *healthcheck
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
-      interval: 15s
-      timeout: 3s
-      retries: 3
-      start_period: 20s
 
   node-exporter:
     logging: *logging
@@ -527,10 +513,8 @@ services:
     mem_limit: 320m
     restart: unless-stopped
     healthcheck:
+      <<: *healthcheck
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/api/health"]
-      interval: 15s
-      timeout: 3s
-      retries: 3
       start_period: 60s
   socket-proxy:
     logging: *logging

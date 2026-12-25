@@ -2,6 +2,7 @@ package ee.tenman.portfolio.service.summary
 
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.SUMMARY_CACHE
 import ee.tenman.portfolio.domain.PortfolioDailySummary
+import ee.tenman.portfolio.domain.PortfolioTransaction
 import org.springframework.cache.annotation.CachePut
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
@@ -14,5 +15,6 @@ class CurrentDaySummaryCacheService(
   fun getCurrentDaySummary(): PortfolioDailySummary = summaryService.getCurrentDaySummary()
 
   @CachePut(value = [SUMMARY_CACHE], key = "'current-day-summary'")
-  fun refreshCurrentDaySummary(): PortfolioDailySummary = summaryService.getCurrentDaySummary()
+  fun refreshCurrentDaySummary(transactions: List<PortfolioTransaction>): PortfolioDailySummary =
+    summaryService.summarizeToday(transactions)
 }

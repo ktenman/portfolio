@@ -4,7 +4,9 @@ import java.time.Instant
 
 object CollectionSchedules {
   const val TIME_ZONE = "Europe/Tallinn"
-  const val LIGHTYEAR_PRICE_CRON = "0/30 * 6-23 * * MON-FRI"
+  const val LIGHTYEAR_PRICE_OPENING_HOUR = 8
+  const val LIGHTYEAR_PRICE_MORNING_CRON = "0 0/15 6-7 * * MON-FRI"
+  const val LIGHTYEAR_PRICE_CRON = "0/30 * $LIGHTYEAR_PRICE_OPENING_HOUR-23 * * MON-FRI"
   const val FT_HISTORY_CRON = "0 0 5 * * *"
   const val LIGHTYEAR_HISTORY_CRON = "0 30 5 * * *"
   const val LIGHTYEAR_HOLDINGS_CRON = "0 50 23 * * *"

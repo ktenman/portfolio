@@ -5,7 +5,6 @@ import ee.tenman.portfolio.model.CollectionSchedules
 import ee.tenman.portfolio.service.infrastructure.JobExecutionService
 import ee.tenman.portfolio.service.monitoring.CollectionMonitorService
 import ee.tenman.portfolio.service.poff.ImdbRatingService
-import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty
 import org.springframework.scheduling.annotation.Scheduled
 
@@ -16,14 +15,9 @@ class ImdbRatingJob(
   private val jobExecutionService: JobExecutionService,
   private val collectionMonitor: CollectionMonitorService,
 ) : Job {
-  private val log = LoggerFactory.getLogger(javaClass)
-
   @Scheduled(initialDelay = CollectionSchedules.IMDB_RATINGS_STARTUP_SECONDS * 1000, fixedDelay = Long.MAX_VALUE)
   fun runStartupImport() {
-    if (collectionMonitor.current(CollectionKey.IMDB_RATINGS, datasets())) {
-      log.info("Skipping startup IMDb ratings download because the last one is still current")
-      return
-    }
+    if (collectionMonitor.current(CollectionKey.IMDB_RATINGS, datasets())) return
     jobExecutionService.executeJob(this)
   }
 

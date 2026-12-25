@@ -28,13 +28,6 @@ class PlatformSummaryCacheService(
   fun getCurrentDaySummaryForPlatforms(platforms: List<Platform>): PortfolioDailySummary =
     summaryService.getCurrentDaySummaryForPlatforms(platforms)
 
-  @CachePut(
-    value = [SUMMARY_CACHE],
-    key = "'platform-current-' + #root.target.platformKey(#platforms)",
-  )
-  fun refreshCurrentDaySummaryForPlatforms(platforms: List<Platform>): PortfolioDailySummary =
-    summaryService.getCurrentDaySummaryForPlatforms(platforms)
-
   @Suppress("UnusedParameter")
   @CachePut(
     value = [SUMMARY_CACHE],
@@ -59,6 +52,7 @@ class PlatformSummaryCacheService(
   @Cacheable(
     value = [PLATFORM_SUMMARY_CACHE],
     key = "'platform-date-' + #root.target.platformKey(#platforms) + '-' + #date.toString()",
+    condition = "!#date.equals(#root.target.today())",
   )
   fun getSummaryForPlatformsOnDate(
     platforms: List<Platform>,

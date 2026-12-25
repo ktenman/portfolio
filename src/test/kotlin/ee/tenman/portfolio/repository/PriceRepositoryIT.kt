@@ -223,12 +223,12 @@ class PriceSnapshotRepositoryIT {
 private fun fund(instruments: InstrumentRepository): Instrument =
   instruments.save(Instrument(symbol = "ÕUN", name = "Õunake fond", category = "ETF", baseCurrency = "EUR"))
 
-private fun lastId(
+internal fun lastId(
   jdbc: JdbcTemplate,
   table: String,
 ): Long? = jdbc.queryForObject("SELECT last_value FROM ${table}_id_seq", Long::class.java)
 
-private fun xmax(
+internal fun xmax(
   jdbc: JdbcTemplate,
   table: String,
 ): Long? = jdbc.queryForObject("SELECT xmax::text::bigint FROM $table", Long::class.java)

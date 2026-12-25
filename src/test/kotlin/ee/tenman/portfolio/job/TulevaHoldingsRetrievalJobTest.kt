@@ -4,6 +4,7 @@ import ch.tutteli.atrium.api.fluent.en_GB.messageToContain
 import ch.tutteli.atrium.api.fluent.en_GB.toContainExactly
 import ch.tutteli.atrium.api.fluent.en_GB.toThrow
 import ch.tutteli.atrium.api.verbs.expect
+import ee.tenman.portfolio.domain.CollectionKey
 import ee.tenman.portfolio.dto.HoldingData
 import ee.tenman.portfolio.model.CollectionRunResult
 import ee.tenman.portfolio.service.etf.HoldingImportService
@@ -23,19 +24,34 @@ class TulevaHoldingsRetrievalJobTest {
   private val service = mockk<TulevaHoldingsService>(relaxed = true) { every { lookThrough() } returns HOLDINGS }
   private val holdingImportService = mockk<HoldingImportService>(relaxed = true)
   private val collections = mutableListOf<CollectionRunResult>()
+  private val monitor = monitorForTests(collections)
+  private val jobExecutionService = mockk<JobExecutionService>(relaxed = true)
   private val job =
     TulevaHoldingsRetrievalJob(
       service,
       holdingImportService,
-      mockk<JobExecutionService>(relaxed = true),
+      jobExecutionService,
       Clock.fixed(TODAY.atStartOfDay(ZoneId.of("Europe/Tallinn")).toInstant(), ZoneId.of("Europe/Tallinn")),
-      monitorForTests(collections),
+      monitor,
     )
 
   @Test
   fun `should mark the fund persisted when no new report is published`() {
     job.execute()
     expect(collections.single().persisted).toContainExactly(TulevaHoldingsService.SYMBOL)
+  }
+
+  @Test
+  fun `should skip the startup import when the last full collection is still current`() {
+    every { monitor.current(CollectionKey.TULEVA_HOLDINGS, listOf(TulevaHoldingsService.SYMBOL)) } returns true
+    job.runStartupImport()
+    verify(exactly = 0) { jobExecutionService.executeJob(any()) }
+  }
+
+  @Test
+  fun `should import at startup when the last full collection is outdated`() {
+    job.runStartupImport()
+    verify(exactly = 1) { jobExecutionService.executeJob(job) }
   }
 
   @Test

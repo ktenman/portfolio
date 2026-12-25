@@ -48,10 +48,10 @@ class EtfHoldingIndustryService(
       updates
         .filter { isCurrent(it, today) }
         .groupBy { it.holdingUuid }
-        .toSortedMap()
         .values
         .mapNotNull { newest(it) }
-    return selected.count { apply(it) }
+    val holdings = etfHoldingRepository.findAllByUuidForUpdate(selected.map { it.holdingUuid }).associateBy { it.uuid }
+    return selected.count { apply(holdings[it.holdingUuid], it) }
   }
 
   @Transactional
@@ -87,8 +87,10 @@ class EtfHoldingIndustryService(
     return null
   }
 
-  private fun apply(update: VanguardIndustryUpdate): Boolean {
-    val holding = etfHoldingRepository.findByUuidForUpdate(update.holdingUuid)
+  private fun apply(
+    holding: EtfHolding?,
+    update: VanguardIndustryUpdate,
+  ): Boolean {
     if (holding == null) {
       log.warn("Skipping Vanguard industry for unresolved holding UUID ${update.holdingUuid}")
       return false

@@ -71,7 +71,7 @@ class InstrumentPriceGapFillingJob(
         totalSaved += saved
       }
       log.info("Instrument price gap filling completed: $totalSaved prices saved")
-      if (totalSaved > 0) cacheInvalidationService.evictAllRelatedCaches(null, null)
+      if (totalSaved > 0) cacheInvalidationService.evictAllRelatedCaches()
     } finally {
       isExecuting.set(false)
     }

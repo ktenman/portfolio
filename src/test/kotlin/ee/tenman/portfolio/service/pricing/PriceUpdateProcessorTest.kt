@@ -1,23 +1,20 @@
 package ee.tenman.portfolio.service.pricing
 
 import ch.tutteli.atrium.api.fluent.en_GB.messageToContain
-import ch.tutteli.atrium.api.fluent.en_GB.notToThrow
+import ch.tutteli.atrium.api.fluent.en_GB.toBeAnInstanceOf
 import ch.tutteli.atrium.api.fluent.en_GB.toContainExactly
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.fluent.en_GB.toThrow
 import ch.tutteli.atrium.api.verbs.expect
-import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.ProviderName
+import ee.tenman.portfolio.exception.EntityNotFoundException
 import ee.tenman.portfolio.exception.PriceRefreshException
 import ee.tenman.portfolio.model.CollectionRun
 import ee.tenman.portfolio.model.CollectionRunResult
+import ee.tenman.portfolio.repository.SavedPrice
 import ee.tenman.portfolio.scheduler.MarketPhaseDetectionService
-import ee.tenman.portfolio.service.instrument.InstrumentService
-import ee.tenman.portfolio.testing.fixture.TransactionFixtures.createInstrument
 import io.mockk.every
-import io.mockk.just
 import io.mockk.mockk
-import io.mockk.runs
 import io.mockk.verify
 import org.junit.jupiter.api.Test
 import org.slf4j.Logger
@@ -25,239 +22,117 @@ import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
+import java.time.ZoneOffset
 
 class PriceUpdateProcessorTest {
   private val marketPhaseDetectionService = mockk<MarketPhaseDetectionService>()
-  private val instrumentService = mockk<InstrumentService>()
-  private val dailyPriceService = mockk<DailyPriceService>()
-  private val priceSnapshotService = mockk<PriceSnapshotService>()
-  private val clock = Clock.fixed(Instant.parse("2024-01-15T12:00:00Z"), ZoneId.systemDefault())
-  private val log = mockk<Logger>(relaxed = true)
+  private val priceRunService = mockk<PriceRunService>()
+  private val clock = Clock.fixed(Instant.parse("2024-01-15T12:00:00Z"), ZoneOffset.UTC)
+  private val today = LocalDate.of(2024, 1, 15)
+  private val tartu = "Tartu" to BigDecimal("150.00")
+  private val volta = "Võlta" to BigDecimal("2800.00")
 
-  private val processor =
-    PriceUpdateProcessor(marketPhaseDetectionService, clock, instrumentService, dailyPriceService, priceSnapshotService)
+  private val processor = PriceUpdateProcessor(marketPhaseDetectionService, clock, priceRunService)
 
   @Test
-  fun `processPriceUpdates should process all symbols successfully on weekday`() {
-    every { marketPhaseDetectionService.isWeekendPhase() } returns false
+  fun `should save every price of a run in one call`() {
+    every { priceRunService.save(any(), any(), any()) } returns listOf(saved("Tartu"), saved("Võlta"))
 
-    val prices = mapOf("AAPL" to BigDecimal("150.00"), "GOOGL" to BigDecimal("2800.00"))
-    val processedSymbols = mutableListOf<String>()
+    refresh(mapOf(tartu, volta))
 
-    processor.processPriceUpdates(
-      platform = Platform.LIGHTYEAR,
-      log = log,
-      fetchPrices = { prices },
-      processSymbol = { symbol, _, _, _ ->
-        processedSymbols.add(symbol)
-        true
-      },
-    )
-
-    expect(processedSymbols).toContainExactly("AAPL", "GOOGL")
-    verify { log.info("Starting LIGHTYEAR price update execution") }
-    verify { log.info(match { it.contains("Updated current prices for 2/2 instruments") }) }
+    verify(exactly = 1) { priceRunService.save(mapOf(tartu, volta), ProviderName.LIGHTYEAR, today) }
   }
 
   @Test
-  fun `processPriceUpdates should skip daily price save on weekend`() {
-    every { marketPhaseDetectionService.isWeekendPhase() } returns true
+  fun `should save no daily price on a weekend`() {
+    every { priceRunService.save(any(), any(), null) } returns listOf(saved("Tartu"))
 
-    val prices = mapOf("AAPL" to BigDecimal("150.00"))
-
-    processor.processPriceUpdates(
-      platform = Platform.LIGHTYEAR,
-      log = log,
-      fetchPrices = { prices },
-      processSymbol = { _, _, isWeekend, _ ->
-        expect(isWeekend).toEqual(true)
-        false
-      },
-    )
-
-    verify { log.info("Skipping daily price save - weekend detected") }
+    expect(refresh(mapOf(tartu), weekend = true).persisted).toContainExactly("Tartu")
   }
 
   @Test
-  fun `should finish when one price is invalid and the rest persist`() {
-    every { marketPhaseDetectionService.isWeekendPhase() } returns false
+  fun `should leave a nonpositive price out of the saved run`() {
+    every { priceRunService.save(mapOf(tartu), any(), any()) } returns listOf(saved("Tartu"))
 
-    val prices = mapOf("AAPL" to BigDecimal("150.00"), "INVALID" to BigDecimal("0.00"))
-
-    expect {
-      processor.processPriceUpdates(
-        platform = Platform.TRADING212,
-        log = log,
-        fetchPrices = { prices },
-        processSymbol = { _, _, _, _ -> true },
-      )
-    }.notToThrow()
+    expect(refresh(mapOf(tartu, "Null" to BigDecimal("0.00"))).persisted).toContainExactly("Tartu")
   }
 
   @Test
-  fun `should continue persisting prices after a transaction throws`() {
-    every { marketPhaseDetectionService.isWeekendPhase() } returns false
-    val persisted = mutableListOf<String>()
-    processor.processPriceUpdates(
-      platform = Platform.LIGHTYEAR,
-      log = log,
-      fetchPrices = { mapOf("VGLA" to BigDecimal("4.36"), "WEBN" to BigDecimal("13.47")) },
-      processSymbol = { symbol, _, _, _ ->
-        if (symbol == "VGLA") error("Transaction commit failed")
-        persisted.add(symbol)
-        true
-      },
-    )
-    expect(persisted).toContainExactly("WEBN")
+  fun `should save the other prices one by one after the whole run fails`() {
+    every { priceRunService.save(any(), any(), any()) } throws IllegalStateException("numeric field overflow")
+    every { priceRunService.save(mapOf(volta), any(), any()) } returns listOf(saved("Võlta"))
+
+    expect(refresh(mapOf(tartu, volta)).persisted).toContainExactly("Võlta")
   }
 
   @Test
-  fun `should count only validated fetched prices and committed updates`() {
-    every { marketPhaseDetectionService.isWeekendPhase() } returns false
-    val symbols = setOf("GOOD", "ZERO", "MISSING")
-    val run = CollectionRun(symbols)
+  fun `should record why a price could not be saved`() {
+    val error = IllegalStateException("numeric field overflow")
+    every { priceRunService.save(any(), any(), any()) } throws error
+    every { priceRunService.save(mapOf(volta), any(), any()) } returns listOf(saved("Võlta"))
 
-    processor.processPriceUpdates(
-      platform = Platform.LIGHTYEAR,
-      log = log,
-      fetchPrices = { mapOf("GOOD" to BigDecimal.ONE, "ZERO" to BigDecimal.ZERO) },
-      processSymbol = { _, _, _, _ -> true },
-      expectedSymbols = symbols,
-      run = run,
-    )
+    expect(refresh(mapOf(tartu, volta)).failures).toEqual(mapOf("Tartu" to error))
+  }
 
-    expect(run.result().persisted).toContainExactly("GOOD")
-    expect(run.result().fetched).toContainExactly("GOOD")
-    expect(run.result().failed).toContainExactly("ZERO", "MISSING")
+  @Test
+  fun `should count only positive prices as fetched`() {
+    every { priceRunService.save(any(), any(), any()) } returns listOf(saved("Tartu"))
+
+    expect(refresh(mapOf(tartu, "Null" to BigDecimal.ZERO)).fetched).toContainExactly("Tartu")
+  }
+
+  @Test
+  fun `should fail nonpositive and missing prices`() {
+    every { priceRunService.save(any(), any(), any()) } returns listOf(saved("Tartu"))
+
+    val result = refresh(mapOf(tartu, "Null" to BigDecimal.ZERO), expected = setOf("Tartu", "Null", "Puudub"))
+
+    expect(result.failed).toContainExactly("Null", "Puudub")
+  }
+
+  @Test
+  fun `should fail a price without an instrument`() {
+    every { priceRunService.save(any(), any(), any()) } returns listOf(saved("Tartu"))
+
+    expect(refresh(mapOf(tartu, volta)).failures["Võlta"]).toBeAnInstanceOf<EntityNotFoundException>()
   }
 
   @Test
   fun `should count an unchanged price as persisted`() {
-    expect(refresh(changed = false).persisted).toContainExactly("Ärikinnisvara")
+    every { priceRunService.save(any(), any(), any()) } returns listOf(saved("Tartu", changed = false))
+
+    expect(refresh(mapOf(tartu)).persisted).toContainExactly("Tartu")
   }
 
   @Test
-  fun `should not record an unchanged price as changed`() {
-    expect(refresh(changed = false).changed).toEqual(emptySet())
+  fun `should record only changed prices as changed`() {
+    every { priceRunService.save(any(), any(), any()) } returns listOf(saved("Tartu", changed = false), saved("Võlta"))
+
+    expect(refresh(mapOf(tartu, volta)).changed).toContainExactly("Võlta")
   }
 
   @Test
-  fun `should record a changed price as changed`() {
-    expect(refresh(changed = true).changed).toContainExactly("Ärikinnisvara")
+  fun `should count every failed price when nothing persists`() {
+    every { priceRunService.save(any(), any(), any()) } throws IllegalStateException("Price persistence failed")
+
+    expect { refresh(mapOf(tartu, volta, "Null" to BigDecimal.ZERO)) }
+      .toThrow<PriceRefreshException>()
+      .messageToContain("LIGHTYEAR price refresh incomplete: requested=3, fetched=3, persisted=0, failed=3")
   }
 
-  @Test
-  fun `processPriceUpdates should pass correct date to processSymbol`() {
-    every { marketPhaseDetectionService.isWeekendPhase() } returns false
+  private fun saved(
+    symbol: String,
+    changed: Boolean = true,
+  ): SavedPrice = SavedPrice(symbol, changed)
 
-    val prices = mapOf("AAPL" to BigDecimal("150.00"))
-    val expectedDate = LocalDate.now(clock)
-    var capturedDate: LocalDate? = null
-
-    processor.processPriceUpdates(
-      platform = Platform.TRADING212,
-      log = log,
-      fetchPrices = { prices },
-      processSymbol = { _, _, _, date ->
-        capturedDate = date
-        true
-      },
-    )
-
-    expect(capturedDate).toEqual(expectedDate)
-  }
-
-  @Test
-  fun `processPriceUpdates should count every failed price when nothing persists`() {
-    every { marketPhaseDetectionService.isWeekendPhase() } returns false
-
-    val prices =
-      mapOf(
-        "ZERO" to BigDecimal("0.00"),
-        "FAILED" to BigDecimal("300.00"),
-        "KATKI" to BigDecimal("200.00"),
-      )
-
-    expect {
-      processor.processPriceUpdates(
-        platform = Platform.TREZOR,
-        log = log,
-        fetchPrices = { prices },
-        processSymbol = { _, _, _, _ -> error("Price persistence failed") },
-      )
-    }.toThrow<PriceRefreshException>()
-      .messageToContain("TREZOR price refresh incomplete: requested=3, fetched=3, persisted=0, failed=3")
-  }
-
-  @Test
-  fun `processSymbolUpdate should save price snapshot`() {
-    val instrument = createInstrument()
-    val price = BigDecimal("155.00")
-    val today = LocalDate.of(2024, 1, 15)
-    every { instrumentService.findBySymbol("AAPL") } returns instrument
-    every { instrumentService.updateCurrentPrice(1L, price) } returns true
-    every { priceSnapshotService.saveSnapshot(instrument, price, ProviderName.FT) } just runs
-    every { dailyPriceService.saveDailyPrice(any()) } just runs
-
-    val result = processor.processSymbolUpdate("AAPL", price, false, today, ProviderName.FT)
-
-    expect(result).toEqual(true)
-    verify(exactly = 1) { priceSnapshotService.saveSnapshot(instrument, price, ProviderName.FT) }
-  }
-
-  @Test
-  fun `processSymbolUpdate should report an unchanged price`() {
-    expect(update(isWeekend = false)).toEqual(false)
-  }
-
-  @Test
-  fun `processSymbolUpdate should report an unchanged price on a weekend`() {
-    expect(update(isWeekend = true)).toEqual(false)
-  }
-
-  @Test
-  fun `processSymbolUpdate should still save the snapshot and daily price for an unchanged price`() {
-    update(isWeekend = false)
-    verify { priceSnapshotService.saveSnapshot(any(), BigDecimal("155.00"), ProviderName.FT) }
-    verify { dailyPriceService.saveDailyPrice(match { it.closePrice.compareTo(BigDecimal("155.00")) == 0 }) }
-  }
-
-  @Test
-  fun `processSymbolUpdate should throw when snapshot save fails`() {
-    val instrument = createInstrument()
-    val price = BigDecimal("155.00")
-    val today = LocalDate.of(2024, 1, 15)
-    every { instrumentService.findBySymbol("AAPL") } returns instrument
-    every { instrumentService.updateCurrentPrice(1L, price) } returns true
-    every { priceSnapshotService.saveSnapshot(instrument, price, ProviderName.FT) } throws RuntimeException("DB error")
-    every { dailyPriceService.saveDailyPrice(any()) } just runs
-
-    expect { processor.processSymbolUpdate("AAPL", price, false, today, ProviderName.FT) }
-      .toThrow<RuntimeException>()
-  }
-
-  private fun refresh(changed: Boolean): CollectionRunResult {
-    every { marketPhaseDetectionService.isWeekendPhase() } returns false
-    val run = CollectionRun(setOf("Ärikinnisvara"))
-    processor.processPriceUpdates(
-      platform = Platform.LIGHTYEAR,
-      log = log,
-      fetchPrices = { mapOf("Ärikinnisvara" to BigDecimal("4.36")) },
-      processSymbol = { _, _, _, _ -> changed },
-      expectedSymbols = setOf("Ärikinnisvara"),
-      run = run,
-    )
+  private fun refresh(
+    prices: Map<String, BigDecimal>,
+    expected: Set<String> = prices.keys,
+    weekend: Boolean = false,
+  ): CollectionRunResult {
+    every { marketPhaseDetectionService.isWeekendPhase() } returns weekend
+    val run = CollectionRun(expected)
+    processor.processPriceUpdates(ProviderName.LIGHTYEAR, mockk<Logger>(relaxed = true), { prices }, run)
     return run.result()
-  }
-
-  private fun update(isWeekend: Boolean): Boolean {
-    val instrument = createInstrument()
-    val price = BigDecimal("155.00")
-    every { instrumentService.findBySymbol("AAPL") } returns instrument
-    every { instrumentService.updateCurrentPrice(1L, price) } returns false
-    every { priceSnapshotService.saveSnapshot(instrument, price, ProviderName.FT) } just runs
-    if (!isWeekend) every { dailyPriceService.saveDailyPrice(any()) } just runs
-    return processor.processSymbolUpdate("AAPL", price, isWeekend, LocalDate.of(2024, 1, 15), ProviderName.FT)
   }
 }

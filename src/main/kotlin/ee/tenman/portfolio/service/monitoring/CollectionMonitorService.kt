@@ -51,7 +51,7 @@ class CollectionMonitorService(
       throw it
     }
     stream.publish()
-    val run = CollectionRun(expected) { stateService.recordPersistence(key, it) }
+    val run = CollectionRun(expected)
     val outcome = runCatching { action(run) }
     val result = run.result()
     val storage = runCatching { stateService.finish(key, started, result, outcome.exceptionOrNull()) }.exceptionOrNull()
@@ -72,6 +72,7 @@ class CollectionMonitorService(
     symbols: Collection<String>,
   ): Boolean =
     runCatching { stateService.snapshots().any { it.key == key && scheduleService.current(it, symbols) } }
+      .onSuccess { if (it) log.info("Skipping startup ${key.name} collection because the last full one is still current") }
       .getOrElse {
         log.warn("Treating ${key.name} as stale because its collection state could not be read", it)
         false

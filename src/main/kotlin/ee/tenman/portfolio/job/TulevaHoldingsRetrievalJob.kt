@@ -22,6 +22,7 @@ class TulevaHoldingsRetrievalJob(
 ) : Job {
   @Scheduled(initialDelay = CollectionSchedules.TULEVA_HOLDINGS_STARTUP_SECONDS * 1000, fixedDelay = Long.MAX_VALUE)
   fun runStartupImport() {
+    if (collectionMonitor.current(CollectionKey.TULEVA_HOLDINGS, listOf(SYMBOL))) return
     jobExecutionService.executeJob(this)
   }
 

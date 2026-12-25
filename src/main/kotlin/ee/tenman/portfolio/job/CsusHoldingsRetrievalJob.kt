@@ -27,6 +27,11 @@ class CsusHoldingsRetrievalJob(
   private val log = LoggerFactory.getLogger(javaClass)
 
   @Scheduled(initialDelay = CollectionSchedules.BLACKROCK_HOLDINGS_STARTUP_SECONDS * 1000, fixedDelay = Long.MAX_VALUE)
+  fun runStartupJob() {
+    if (collectionMonitor.current(CollectionKey.BLACKROCK_HOLDINGS, listOf(AVIVA_SYMBOL))) return
+    runJob()
+  }
+
   @Scheduled(cron = CollectionSchedules.BLACKROCK_HOLDINGS_CRON, zone = CollectionSchedules.TIME_ZONE)
   fun runJob() {
     val startTime = Instant.now(clock)

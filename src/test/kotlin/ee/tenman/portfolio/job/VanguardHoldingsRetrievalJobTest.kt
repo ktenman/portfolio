@@ -4,6 +4,7 @@ import ch.tutteli.atrium.api.fluent.en_GB.toContain
 import ch.tutteli.atrium.api.fluent.en_GB.toEqual
 import ch.tutteli.atrium.api.fluent.en_GB.toThrow
 import ch.tutteli.atrium.api.verbs.expect
+import ee.tenman.portfolio.domain.CollectionKey
 import ee.tenman.portfolio.domain.VanguardHoldingUpdates
 import ee.tenman.portfolio.dto.HoldingData
 import ee.tenman.portfolio.lightyear.LightyearPriceService
@@ -45,6 +46,7 @@ class VanguardHoldingsRetrievalJobTest {
   private val lightyearPriceService: LightyearPriceService = mockk()
   private val clock = Clock.fixed(Instant.parse("2026-09-23T00:15:00Z"), ZoneOffset.UTC)
   private val collections = mutableListOf<CollectionRunResult>()
+  private val monitor = monitorForTests(collections)
 
   private val job =
     VanguardHoldingsRetrievalJob(
@@ -58,7 +60,7 @@ class VanguardHoldingsRetrievalJobTest {
       etfPositionRepository = etfPositionRepository,
       lightyearPriceService = lightyearPriceService,
       clock = clock,
-      collectionMonitor = monitorForTests(collections),
+      collectionMonitor = monitor,
     )
 
   @BeforeEach
@@ -81,6 +83,13 @@ class VanguardHoldingsRetrievalJobTest {
       jobExecutionService.executeJob(job)
       jobExecutionService.executeJob(etfHoldingsClassificationJob)
     }
+  }
+
+  @Test
+  fun `should skip the startup import and classification when the last full collection is still current`() {
+    every { monitor.current(CollectionKey.VANGUARD_HOLDINGS, VanguardHoldingsService.FUNDS.keys) } returns true
+    job.runStartupImport()
+    verify(exactly = 0) { jobExecutionService.executeJob(any()) }
   }
 
   @Test

@@ -63,7 +63,7 @@ class InstrumentLogoCollectionJob(
   ) {
     val result = cryptoLogo(instrument) ?: logoFallbackService.fetchLogo(instrument.issuer(), null, logoUrl) ?: return
     minioService.uploadLogo(instrument.uuid, imageProcessingService.resizeToMaxDimension(result.imageData))
-    instrumentService.updateLogoSource(instrument.id, instrument.symbol, result.source)
+    instrumentService.updateLogoSource(instrument.id, result.source)
     log.info("Saved logo from ${result.source} for ${instrument.symbol}")
   }
 

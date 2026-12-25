@@ -1,6 +1,5 @@
 package ee.tenman.portfolio.service.summary
 
-import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.INSTRUMENT_CACHE
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.TRANSACTION_CACHE
 import ee.tenman.portfolio.domain.Platform
 import ee.tenman.portfolio.domain.PortfolioDailySummary
@@ -75,7 +74,9 @@ class SummaryService(
   }
 
   fun getCurrentDaySummaryForPlatforms(platforms: List<Platform>): PortfolioDailySummary =
-    getSummaryForPlatformsOnDate(platforms, LocalDate.now(clock))
+    summarizeToday(transactionService.getAllTransactions(platforms.map { it.name }))
+
+  fun summarizeToday(transactions: List<PortfolioTransaction>): PortfolioDailySummary = summarize(transactions, LocalDate.now(clock))
 
   fun getHistoricalSummariesForPlatforms(
     platforms: List<Platform>,
@@ -129,7 +130,6 @@ class SummaryService(
       .sortedWith(transactionSortOrder)
 
   private fun clearAllCaches() {
-    cacheManager.getCache(INSTRUMENT_CACHE)?.clear()
     cacheManager.getCache(TRANSACTION_CACHE)?.clear()
     summaryCacheService.evictAllCaches()
   }
@@ -212,13 +212,15 @@ class SummaryService(
     return newSummary
   }
 
-  private fun calculateSummaryDetailsForDate(date: LocalDate): PortfolioDailySummary {
-    val transactions =
-      transactionService
-        .getAllTransactions()
-        .filter { !it.transactionDate.isAfter(date) }
-        .sortedWith(transactionSortOrder)
-    return dailySummaryCalculator.calculateFromTransactions(transactions, date)
+  private fun calculateSummaryDetailsForDate(date: LocalDate): PortfolioDailySummary =
+    summarize(transactionService.getAllTransactions(), date)
+
+  private fun summarize(
+    transactions: List<PortfolioTransaction>,
+    date: LocalDate,
+  ): PortfolioDailySummary {
+    val made = transactions.filter { !it.transactionDate.isAfter(date) }.sortedWith(transactionSortOrder)
+    return dailySummaryCalculator.calculateFromTransactions(made, date)
   }
 
   private fun createSummaryFromExisting(

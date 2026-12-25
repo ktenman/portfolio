@@ -15,6 +15,7 @@ import com.github.tomakehurst.wiremock.junit5.WireMockExtension
 import ee.tenman.portfolio.cloudflarebypassproxy.CloudflareBypassProxyProperties
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.INTRADAY_REPLAY_CACHE
 import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.LOGO_CANDIDATES_CACHE
+import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.PLATFORM_SUMMARY_CACHE
 import ee.tenman.portfolio.domain.Currency
 import ee.tenman.portfolio.domain.TimeRange
 import ee.tenman.portfolio.service.logo.ImageSearchLogoService
@@ -57,6 +58,13 @@ class RedisConfigurationTest {
     val manager = RedisConfiguration().cacheManager(LettuceConnectionFactory()).apply { initializeCaches() }
     val ttl = manager.cacheConfigurations[INTRADAY_REPLAY_CACHE]?.ttlFunction
     expect(ttl?.getTimeToLive("1:LIGHTYEAR", null)).toEqual(Duration.ofMinutes(1))
+  }
+
+  @Test
+  fun `should expire platform summaries after ten minutes`() {
+    val manager = RedisConfiguration().cacheManager(LettuceConnectionFactory()).apply { initializeCaches() }
+    val ttl = manager.cacheConfigurations[PLATFORM_SUMMARY_CACHE]?.ttlFunction
+    expect(ttl?.getTimeToLive("platform-series-LHV", null)).toEqual(Duration.ofMinutes(10))
   }
 
   @Test

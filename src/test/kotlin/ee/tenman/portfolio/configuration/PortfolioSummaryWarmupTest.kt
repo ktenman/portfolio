@@ -83,14 +83,14 @@ class PortfolioSummaryWarmupTest {
   fun `should evict derived caches once before sending any warmup request`() {
     val requestsBeforeEviction = mutableListOf<Int>()
     every { transactionService.getDistinctPlatforms() } returns listOf(Platform.LIGHTYEAR)
-    every { cacheInvalidationService.evictAllRelatedCaches(null, null) } answers { requestsBeforeEviction.add(requestedPaths.size) }
+    every { cacheInvalidationService.evictPortfolioCaches() } answers { requestsBeforeEviction.add(requestedPaths.size) }
     warm()
     expect(requestsBeforeEviction).toContainExactly(0)
   }
 
   @Test
   fun `should not propagate failures when cache eviction fails`() {
-    every { cacheInvalidationService.evictAllRelatedCaches(null, null) } throws RedisConnectionFailureException("Redis unavailable")
+    every { cacheInvalidationService.evictPortfolioCaches() } throws RedisConnectionFailureException("Redis unavailable")
     expect { warm() }.notToThrow()
   }
 

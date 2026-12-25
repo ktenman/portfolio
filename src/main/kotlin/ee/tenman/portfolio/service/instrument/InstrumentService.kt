@@ -1,9 +1,7 @@
 package ee.tenman.portfolio.service.instrument
 
 import ee.tenman.portfolio.common.orNotFound
-import ee.tenman.portfolio.common.orNotFoundBySymbol
 import ee.tenman.portfolio.common.orNull
-import ee.tenman.portfolio.configuration.RedisConfiguration.Companion.INSTRUMENT_CACHE
 import ee.tenman.portfolio.domain.Currency
 import ee.tenman.portfolio.domain.Instrument
 import ee.tenman.portfolio.domain.LogoSource
@@ -14,7 +12,6 @@ import ee.tenman.portfolio.model.InstrumentSnapshotsWithPortfolioXirr
 import ee.tenman.portfolio.repository.InstrumentRepository
 import ee.tenman.portfolio.service.infrastructure.CacheInvalidationService
 import ee.tenman.portfolio.service.transaction.TransactionProfitService
-import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.math.BigDecimal
@@ -30,33 +27,24 @@ class InstrumentService(
   private val clock: Clock,
 ) {
   @Transactional(readOnly = true)
-  @Cacheable(value = [INSTRUMENT_CACHE], key = "#id")
   fun getInstrumentById(id: Long): Instrument = instrumentRepository.findById(id).orNotFound(id)
-
-  @Transactional(readOnly = true)
-  fun findBySymbol(symbol: String): Instrument = instrumentRepository.findBySymbol(symbol).orNotFoundBySymbol(symbol)
 
   @Transactional
   fun saveInstrument(instrument: Instrument): Instrument {
     val saved = instrumentRepository.save(instrument)
     transactionProfitService.recalculateProfitsForInstrument(saved.id)
-    cacheInvalidationService.evictAllRelatedCaches(saved.id, saved.symbol)
+    cacheInvalidationService.evictAllRelatedCaches()
     return saved
   }
 
   @Transactional
-  fun deleteInstrument(id: Long) {
-    val instrument = instrumentRepository.findById(id).orNull()
-    instrumentRepository.deleteById(id)
-    cacheInvalidationService.evictInstrumentCaches(id, instrument?.symbol)
-  }
+  fun deleteInstrument(id: Long) = instrumentRepository.deleteById(id)
 
   @Transactional(readOnly = true)
   fun getAllInstrumentsWithoutFiltering(): List<Instrument> = instrumentRepository.findAll()
 
   @Transactional(readOnly = true)
-  fun getInstrumentsByProvider(provider: ProviderName): List<Instrument> =
-    instrumentRepository.findAll().filter { it.providerName == provider }
+  fun getInstrumentsByProvider(provider: ProviderName): List<Instrument> = instrumentRepository.findByProviderName(provider)
 
   @Transactional(readOnly = true)
   fun getAllInstrumentSnapshots(): List<InstrumentSnapshot> = instrumentSnapshotService.getAllSnapshots()
@@ -80,16 +68,11 @@ class InstrumentService(
   fun updateCurrentPrice(
     instrumentId: Long,
     price: BigDecimal?,
-  ): Boolean {
-    val instrument = instrumentRepository.findById(instrumentId).orNull()
-    if (instrument == null) {
-      cacheInvalidationService.evictInstrumentCaches(instrumentId, null)
-      return false
-    }
-    if (compareValues(instrument.currentPrice, price) == 0) return false
+  ) {
+    val instrument = instrumentRepository.findById(instrumentId).orNull() ?: return
+    if (compareValues(instrument.currentPrice, price) == 0) return
     instrumentRepository.updateCurrentPrice(instrumentId, price)
-    cacheInvalidationService.evictAllRelatedCaches(instrumentId, instrument.symbol)
-    return true
+    cacheInvalidationService.evictLivePriceCaches()
   }
 
   @Transactional
@@ -103,11 +86,9 @@ class InstrumentService(
   @Transactional
   fun updateLogoSource(
     instrumentId: Long,
-    symbol: String,
     logoSource: LogoSource,
   ) {
     instrumentRepository.updateLogoSource(instrumentId, logoSource, Instant.now(clock))
-    cacheInvalidationService.evictInstrumentCaches(instrumentId, symbol)
   }
 
   @Transactional

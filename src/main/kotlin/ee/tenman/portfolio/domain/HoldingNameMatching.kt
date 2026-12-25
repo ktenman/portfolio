@@ -4,11 +4,9 @@ import java.text.Normalizer
 
 private val NON_ALPHANUMERIC = Regex("[^a-z0-9]+")
 
-private fun words(text: String): List<String> =
-  text
-    .map { it.lowercaseChar() }
-    .joinToString("")
-    .split(NON_ALPHANUMERIC)
+fun foldCase(text: String): String = text.map { it.lowercaseChar() }.joinToString("")
+
+private fun words(text: String): List<String> = foldCase(text).split(NON_ALPHANUMERIC)
 
 object HoldingBlockKey {
   fun of(name: String): String = words(name).firstOrNull { it.isNotEmpty() } ?: ""

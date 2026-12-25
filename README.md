@@ -133,7 +133,7 @@ flowchart LR
     Backend --> Providers[Financial Times / Binance / Vanguard]
 ```
 
-The backend separates controllers, services, and repositories. Scheduled jobs update market data and holdings, calculate portfolio metrics, and clean up retained intraday data. Redis caches instruments, transactions, summaries, and ETF analysis; PostgreSQL stores the underlying records and historical prices.
+The backend separates controllers, services, and repositories. Scheduled jobs update market data and holdings, calculate portfolio metrics, and clean up retained intraday data. Redis caches transactions, summaries, and ETF analysis; PostgreSQL stores the underlying records and historical prices.
 
 In the deployed application, the browser sends session cookies to Caddy. Caddy asks the auth service's `/validate` endpoint to check the session and forwards authenticated requests with `X-User-Id`. Google login routes are handled by the auth service. Calculator routes are public as configured in [Caddyfile](Caddyfile).
 

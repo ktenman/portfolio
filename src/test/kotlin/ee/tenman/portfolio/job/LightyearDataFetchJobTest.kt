@@ -4,6 +4,7 @@ import ch.tutteli.atrium.api.fluent.en_GB.toContainExactly
 import ch.tutteli.atrium.api.verbs.expect
 import ee.tenman.portfolio.configuration.LightyearScrapingProperties
 import ee.tenman.portfolio.configuration.LightyearScrapingProperties.EtfConfig
+import ee.tenman.portfolio.domain.CollectionKey
 import ee.tenman.portfolio.dto.HoldingData
 import ee.tenman.portfolio.lightyear.LightyearPriceService
 import ee.tenman.portfolio.model.CollectionRunResult
@@ -29,6 +30,7 @@ class LightyearDataFetchJobTest {
   private val etfBreakdownService: EtfBreakdownService = mockk(relaxed = true)
   private val clock: Clock = Clock.fixed(Instant.parse("2026-09-22T09:00:00Z"), ZoneOffset.UTC)
   private val runs = mutableListOf<CollectionRunResult>()
+  private val monitor = monitorForTests(runs)
 
   private val job =
     LightyearDataFetchJob(
@@ -38,7 +40,7 @@ class LightyearDataFetchJobTest {
       etfHoldingService = etfHoldingService,
       etfBreakdownService = etfBreakdownService,
       clock = clock,
-      collectionMonitor = monitorForTests(runs),
+      collectionMonitor = monitor,
     )
 
   @BeforeEach
@@ -75,6 +77,19 @@ class LightyearDataFetchJobTest {
 
     verify(exactly = 1) { lightyearPriceService.fetchHoldingsAsDto("IUSQ:GER:EUR") }
     expect(runs.single().persisted).toContainExactly("IUSQ:GER:EUR")
+  }
+
+  @Test
+  fun `should skip the startup import when the last full collection is still current`() {
+    every { monitor.current(CollectionKey.LIGHTYEAR_HOLDINGS, setOf("IUSQ:GER:EUR")) } returns true
+    job.runStartupJob()
+    verify(exactly = 0) { lightyearPriceService.fetchHoldingsAsDto(any()) }
+  }
+
+  @Test
+  fun `should import at startup when the last full collection is outdated`() {
+    job.runStartupJob()
+    verify(exactly = 1) { lightyearPriceService.fetchHoldingsAsDto("IUSQ:GER:EUR") }
   }
 
   @Test

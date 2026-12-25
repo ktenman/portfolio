@@ -18,13 +18,12 @@ class RedisConfiguration {
   fun cacheManager(connectionFactory: RedisConnectionFactory): RedisCacheManager {
     val cacheConfigurations: MutableMap<String, RedisCacheConfiguration> = HashMap()
     cacheConfigurations[ONE_DAY_CACHE] = RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofDays(1))
-    cacheConfigurations[INSTRUMENT_CACHE] = RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofMinutes(1))
     cacheConfigurations[SUMMARY_CACHE] = RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofMinutes(3))
     cacheConfigurations[INTRADAY_REPLAY_CACHE] = RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofMinutes(1))
     cacheConfigurations[TRANSACTION_CACHE] =
       RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofMinutes(5))
     cacheConfigurations[PLATFORM_SUMMARY_CACHE] =
-      RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofHours(1))
+      RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofMinutes(10))
     cacheConfigurations[ETF_BREAKDOWN_CACHE] =
       RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofHours(2)).serializeValuesWith(SerializationPair.byteArray())
     cacheConfigurations[LIGHTYEAR_UUID_CACHE] = RedisCacheConfiguration.defaultCacheConfig().entryTtl(Duration.ofDays(1))
@@ -46,7 +45,6 @@ class RedisConfiguration {
 
   companion object {
     private const val SCAN_BATCH = 1000
-    const val INSTRUMENT_CACHE = "instrument-cache-v5"
     const val SUMMARY_CACHE = "summary-cache-v6"
     const val INTRADAY_REPLAY_CACHE = "intraday-replay-v1"
     const val TRANSACTION_CACHE = "transaction-cache-v7"

@@ -48,7 +48,7 @@ class InstrumentServiceFundCurrencyIT {
       Instrument(symbol = "LOGO_UPD:XETRA:EUR", name = "Fönd", category = "ETF", baseCurrency = "EUR"),
     )
 
-    instrumentService.updateLogoSource(saved.id, saved.symbol, LogoSource.MANUAL)
+    instrumentService.updateLogoSource(saved.id, LogoSource.MANUAL)
 
     expect(instrumentRepository.findById(saved.id).get().logoUpdatedAt).notToEqualNull()
   }

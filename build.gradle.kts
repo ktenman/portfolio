@@ -387,6 +387,8 @@ if (providers.gradleProperty("native").isPresent) {
         "-H:ExcludeResources=META-INF/services/org\\.hibernate\\.bytecode\\.spi\\.BytecodeProvider",
         "-H:IncludeResources=org/apache/(pdfbox/resources/.*|fontbox/(cmap/[^.]+|unicode/.*\\.txt))",
         "-H:+AddAllCharsets",
+        "-H:InitialCollectionPolicy=BySpaceAndTime",
+        "-R:PercentTimeInIncrementalCollection=75",
       )
     }
   }
