@@ -30,6 +30,8 @@ const HISTORICAL = {
   number: 0,
 }
 
+const RANGE_CHANGE = { changeAmount: 100, changePercent: 1, addedAmount: 500, openingProfit: 0 }
+
 const unanswered = () => new Promise<never>(() => {})
 
 const asked = () => ({
@@ -45,8 +47,12 @@ const asked = () => ({
 const seriesCalls = (range: TimeRange) =>
   vi.mocked(portfolioSummaryService.getSeries).mock.calls.filter(([asked]) => asked === range)
 
+const PortfolioChart = { props: ['data', 'added'], template: '<div />' }
+
 const mountPage = (queryClient = new QueryClient()) =>
-  mount(PortfolioSummary, { global: { plugins: [[VueQueryPlugin, { queryClient }]] } })
+  mount(PortfolioSummary, {
+    global: { plugins: [[VueQueryPlugin, { queryClient }]], stubs: { PortfolioChart } },
+  })
 
 const settle = async () => {
   for (let tick = 0; tick < 10; tick++) await new Promise(resolve => setTimeout(resolve, 0))
@@ -71,10 +77,7 @@ describe('PortfolioSummary opening', () => {
     vi.mocked(portfolioSummaryService.getHistorical).mockResolvedValue(HISTORICAL)
     vi.mocked(portfolioSummaryService.getCurrent).mockResolvedValue(TODAY_SUMMARY)
     vi.mocked(portfolioSummaryService.getSeries).mockResolvedValue(SERIES_RESPONSE)
-    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
-      changeAmount: 0,
-      changePercent: 0,
-    })
+    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue(RANGE_CHANGE)
     vi.mocked(portfolioSummaryService.getBenchmark).mockResolvedValue([])
     vi.mocked(portfolioSummaryService.getIntraday).mockResolvedValue([])
     vi.mocked(transactionsService.getPlatforms).mockResolvedValue(['LHV'])
@@ -191,6 +194,74 @@ describe('PortfolioSummary opening', () => {
     ]).toEqual(['Server is down', false])
   })
 
+  it.each([
+    [0.01, 'Nothing added'],
+    [-0.99, 'Nothing added'],
+    [1, '€1.00 added'],
+  ])('takes added money under a euro for rounding: %d', async (addedAmount, words) => {
+    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
+      ...RANGE_CHANGE,
+      addedAmount,
+    })
+    const wrapper = mountPage()
+    await settle()
+
+    expect(wrapper.get('[data-testid="added-money"]').text()).toBe(words)
+  })
+
+  it.each(['getRangeChange', 'getSeries'] as const)(
+    'mixes no figures of two ranges in the chart while %s is unanswered',
+    async request => {
+      const wrapper = mountPage()
+      await settle()
+      const chart = wrapper.getComponent(PortfolioChart)
+      const before = chart.props().added
+      vi.mocked(portfolioSummaryService[request]).mockImplementation(unanswered)
+
+      await wrapper.get('[data-testid="chart-controls"] button').trigger('click')
+      await settle()
+
+      const { added, data } = chart.props()
+      expect([before, added, data.withoutEarnings[0]]).toEqual([
+        500,
+        undefined,
+        data.totalValues[0],
+      ])
+    }
+  )
+
+  it('measures what was earned from the profit the range opened with', async () => {
+    const wrapper = mountPage()
+    await settle()
+
+    const { totalValue, totalProfit } = TODAY_SUMMARY
+    const { withoutEarnings } = wrapper.getComponent(PortfolioChart).props().data
+    expect(withoutEarnings[withoutEarnings.length - 1]).toBeCloseTo(totalValue - totalProfit)
+  })
+
+  it('measures what a zoomed period earned from its first day', async () => {
+    const wrapper = mountPage()
+    await settle()
+
+    const chart = wrapper.getComponent(PortfolioChart)
+    chart.vm.$emit('update:period', { from: '2025-12-01', to: '2025-12-20' })
+    chart.vm.$emit('zoom')
+    await settle()
+
+    const { totalValues, withoutEarnings } = chart.props().data
+    expect(withoutEarnings[0]).toBeCloseTo(totalValues[0])
+  })
+
+  it('switches the buttons of the lines off while the chart compares', async () => {
+    localStorage.setItem(STORAGE_KEYS.SUMMARY_CHART_MODE, 'sp500')
+    const points = SERIES_RESPONSE.map(({ date }) => ({ date, price: 100 }))
+    vi.mocked(portfolioSummaryService.getBenchmark).mockResolvedValue(points)
+    const wrapper = mountPage()
+    await settle()
+
+    expect(wrapper.getComponent(ChartModeToggle).props('comparing')).toBe(true)
+  })
+
   it.each(['pointerenter', 'focusin'])(
     'asks for the benchmarks as soon as their switch gets a %s',
     async event => {
@@ -198,7 +269,7 @@ describe('PortfolioSummary opening', () => {
       await settle()
       const before = vi.mocked(portfolioSummaryService.getBenchmark).mock.calls.length
 
-      await wrapper.findComponent(ChartModeToggle).trigger(event)
+      await wrapper.get('[aria-label="Compare"]').trigger(event)
 
       const { calls } = vi.mocked(portfolioSummaryService.getBenchmark).mock
       expect([before, calls.length]).toEqual([0, 2])

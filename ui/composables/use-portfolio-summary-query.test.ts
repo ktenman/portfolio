@@ -77,6 +77,8 @@ describe('usePortfolioSummaryQuery', () => {
     vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
       changeAmount: 250,
       changePercent: 1.25,
+      addedAmount: 0,
+      openingProfit: 0,
     })
     vi.mocked(portfolioSummaryService.getBenchmark).mockResolvedValue([])
     vi.mocked(portfolioSummaryService.getIntraday).mockResolvedValue([])

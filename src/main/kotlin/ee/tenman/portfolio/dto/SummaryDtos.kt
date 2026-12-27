@@ -34,6 +34,8 @@ data class IntradaySummaryPointDto(
 data class RangeChangeDto(
   val changeAmount: BigDecimal,
   val changePercent: BigDecimal,
+  val addedAmount: BigDecimal,
+  val openingProfit: BigDecimal,
 )
 
 data class CalculationResult(

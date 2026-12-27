@@ -288,7 +288,7 @@ describe('useSetting', () => {
       'portfolio_summary_interval',
       'portfolio_summary_chart_range',
       'portfolio_summary_chart_mode',
-      'portfolio_summary_chart_hidden',
+      'portfolio_summary_chart_hidden_lines',
       'portfolio_selected_transaction_platforms',
       'portfolio_selected_quick_date',
       'portfolio_transactions_from_date',

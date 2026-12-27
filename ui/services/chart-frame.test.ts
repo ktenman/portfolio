@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dateAtX, frameBounds, readFrame, xOfDate, type ChartFrame } from './chart-frame'
+import { dateAtX, frameBounds, readFrame, xOfDate, yOfAmount, type ChartFrame } from './chart-frame'
 import { fakeChart } from '../tests/fixtures'
 
 const DATES = ['2026-01-01', '2026-01-11', '2026-01-31']
@@ -10,9 +10,10 @@ const FRAME: ChartFrame = {
   right: 360,
   top: 20,
   bottom: 220,
+  low: 1000,
+  high: 2000,
   axisY: 254.6,
   legendY: 276,
-  legendLeft: 50,
   legendRight: 196,
   xs: [40, 200, 360],
   dates: DATES,
@@ -56,8 +57,18 @@ describe('xOfDate', () => {
   })
 })
 
+describe('yOfAmount', () => {
+  it.each([
+    ['in proportion to the scale', 1250, 170],
+    ['below the scale on the bottom edge', 0, 220],
+    ['above the scale on the top edge', 9000, 20],
+  ])('should place an amount %s', (_, amount, y) => {
+    expect(yOfAmount(FRAME, amount)).toBe(y)
+  })
+})
+
 describe('readFrame', () => {
-  it('should read the plot, the axis labels and the legend row', () => {
+  it('should read the plot, its scale, the axis labels and the legend row', () => {
     expect(readFrame(fakeChart(), DATES)).toEqual(FRAME)
   })
 

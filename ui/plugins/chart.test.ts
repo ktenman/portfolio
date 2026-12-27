@@ -109,6 +109,10 @@ const colours = (theme: typeof chartTheme.value) => [
   theme.brass,
   theme.crosshair,
   theme.ink,
+  theme.gainArea,
+  theme.lossArea,
+  theme.gainFill,
+  theme.gainEdge,
   theme.tooltip.backgroundColor,
   theme.tooltip.titleColor,
   theme.tooltip.bodyColor,
@@ -121,9 +125,19 @@ const TOOLTIP_TOKENS = {
 }
 
 const resolved = (scheme: 'light' | 'dark') =>
-  ['hairline', 'ink-soft', 'surface', 'brass', 'ink-faint', 'ink', ...TOOLTIP_TOKENS[scheme]].map(
-    token => `${scheme} var(--color-${token})`
-  )
+  [
+    'hairline',
+    'ink-soft',
+    'surface',
+    'brass',
+    'ink-faint',
+    'ink',
+    'gain-step-1',
+    'loss-step-1',
+    'gain-step-2',
+    'gain-step-3',
+    ...TOOLTIP_TOKENS[scheme],
+  ].map(token => `${scheme} var(--color-${token})`)
 
 describe('chartTheme', () => {
   afterEach(() => {

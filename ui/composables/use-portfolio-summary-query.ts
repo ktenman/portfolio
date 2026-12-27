@@ -132,7 +132,7 @@ export function usePortfolioSummaryQuery(
     query: benchmarkQuery(benchmark.index),
   }))
 
-  const { data: rangeChange, error: rangeChangeError } = useQuery({
+  const rangeChange = useQuery({
     queryKey: ['portfolio-summary', 'range-change', platformsKey, rangeKey],
     queryFn: async () => ({
       range: rangeKey.value,
@@ -141,6 +141,13 @@ export function usePortfolioSummaryQuery(
     }),
     placeholderData: keepPreviousData,
   })
+
+  const isRangeLoading = computed(
+    () =>
+      isSeriesPending.value ||
+      isSeriesStale.value ||
+      (isIntradayRange.value && isIntradayStale.value)
+  )
 
   const recalculateMutation = useMutation({
     mutationFn: portfolioSummaryService.recalculate,
@@ -189,7 +196,7 @@ export function usePortfolioSummaryQuery(
   const rangeError = computed(
     () =>
       seriesError.value?.message ||
-      rangeChangeError.value?.message ||
+      rangeChange.error.value?.message ||
       intradayError.value?.message ||
       null
   )
@@ -199,18 +206,14 @@ export function usePortfolioSummaryQuery(
     chartSummaries,
     performanceSummaries,
     benchmarks,
-    rangeChange,
+    rangeChange: rangeChange.data,
+    isRangeMixed: computed(() => rangeChange.isPlaceholderData.value !== isRangeLoading.value),
     ...calendar,
     sortedSummaries,
     reversedSummaries,
     isLoading,
     isLoadingError,
-    isRangeLoading: computed(
-      () =>
-        isSeriesPending.value ||
-        isSeriesStale.value ||
-        (isIntradayRange.value && isIntradayStale.value)
-    ),
+    isRangeLoading,
     isRecalculating: recalculateMutation.isPending,
     error,
     rangeError,

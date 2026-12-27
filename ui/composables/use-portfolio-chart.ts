@@ -1,4 +1,5 @@
-import { computed, Ref } from 'vue'
+import { computed, type Ref } from 'vue'
+import { useMediaQuery } from '@vueuse/core'
 import {
   BenchmarkIndex,
   BenchmarkPointDto,
@@ -17,6 +18,14 @@ export const BENCHMARKS = [
 
 export type BenchmarkKey = (typeof BENCHMARKS)[number]['key']
 
+export const CHART_LINES = [
+  { key: 'totalValue', title: 'Total Value', label: 'Value', color: CHART_COLORS[0] },
+  { key: 'earned', title: 'Earned', label: 'Earned', color: null },
+  { key: 'totalProfit', title: 'Total Profit', label: 'Profit', color: CHART_COLORS[1] },
+  { key: 'xirrAnnualReturn', title: 'XIRR Annual Return', label: 'XIRR', color: CHART_COLORS[3] },
+  { key: 'earningsPerMonth', title: 'Earnings Per Month', label: 'EPM', color: CHART_COLORS[5] },
+] as const
+
 export interface RangeExtremes {
   low: number
   high: number
@@ -25,6 +34,7 @@ export interface RangeExtremes {
 export interface ChartDataPoint {
   labels: string[]
   totalValues: number[]
+  withoutEarnings: number[]
   profitValues: number[]
   xirrValues: number[]
   earningsValues: number[]
@@ -63,7 +73,10 @@ function pick<T>(array: T[], indices: number[]): T[] {
   return indices.map(index => array[index])
 }
 
-export function usePortfolioChart(summaries: Ref<ChartSummary[]>) {
+export function usePortfolioChart(
+  summaries: Ref<ChartSummary[]>,
+  openingProfit?: () => number | undefined
+) {
   const processedChartData = computed<ChartDataPoint | null>(() => {
     if (summaries.value.length === 0) return null
 
@@ -72,10 +85,15 @@ export function usePortfolioChart(summaries: Ref<ChartSummary[]>) {
     const sampledData = pick(chronologicalSummaries, sampleIndices(chronologicalSummaries))
     const totalValues = sampledData.map(item => item.totalValue)
     const profitValues = sampledData.map(item => item.totalProfit)
+    const opening = openingProfit?.() ?? profitValues[0]
+    const firstDay = chronologicalSummaries.find(({ date }) => !date.includes('T'))
+    const earned = ({ date, totalProfit }: ChartSummary) =>
+      opening === firstDay?.totalProfit && date < `${firstDay.date}T24` ? 0 : totalProfit - opening
 
     return {
       labels: sampledData.map(item => item.date),
       totalValues,
+      withoutEarnings: sampledData.map(item => item.totalValue - earned(item)),
       profitValues,
       xirrValues: sampledData.map(item => item.xirrAnnualReturn * 100),
       earningsValues: sampledData.map(item => item.earningsPerMonth),
@@ -152,4 +170,24 @@ export function useBenchmarkSelection() {
       stored.value = value.join(',')
     },
   })
+}
+
+export function useChartLines() {
+  const hidden = useSetting<string[]>(SettingName.SUMMARY_HIDDEN_SERIES)
+  const isCompact = useMediaQuery('(max-width: 768px)')
+
+  const isShown = (key: string): boolean => {
+    if (key === 'totalValue' && isCompact.value) return true
+    if (key === 'earned' && !isShown('totalValue')) return false
+    return !hidden.value.includes(key)
+  }
+
+  const toggle = (key: string) => {
+    const brought = key === 'earned' ? ['earned', 'totalValue'] : [key]
+    hidden.value = isShown(key)
+      ? [...hidden.value, key]
+      : hidden.value.filter(other => !brought.includes(other))
+  }
+
+  return { isCompact, isShown, toggle }
 }

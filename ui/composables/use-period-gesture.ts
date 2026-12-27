@@ -37,6 +37,7 @@ interface GestureOptions {
 const HOLD_MS = 350
 const HOLD_SLOP = 8
 const DRAG_SLOP = 4
+const EDGE_SLOP = 14
 
 const CURSORS: Record<PeriodDrag, string> = {
   new: 'crosshair',
@@ -45,8 +46,8 @@ const CURSORS: Record<PeriodDrag, string> = {
   to: 'ew-resize',
 }
 
-const onPlot = (frame: ChartFrame, { x, y }: Point): boolean =>
-  x >= frame.left && x <= frame.right && y >= frame.top && y <= frame.bottom
+const onPlot = (frame: ChartFrame, { x, y }: Point, slop = 0): boolean =>
+  x >= frame.left - slop && x <= frame.right + slop && y >= frame.top && y <= frame.bottom
 
 const partOf = (event: Event): PeriodEdge | null => {
   const part = (event.target as Element).closest('[data-part]')?.getAttribute('data-part')
@@ -85,8 +86,9 @@ export function usePeriodGesture({ root, frame, period, enabled, zoom }: Gesture
   const kindOf = (event: PointerEvent, view: ChartFrame, point: Point): PeriodDrag | null => {
     const part = partOf(event)
     if (part) return part
-    if (!onPlot(view, point)) return null
-    return event.pointerType === 'mouse' && isInside(view, point) ? 'win' : 'new'
+    const mouse = event.pointerType === 'mouse'
+    if (!onPlot(view, point, mouse ? 0 : EDGE_SLOP)) return null
+    return mouse && isInside(view, point) ? 'win' : 'new'
   }
 
   const finish = () => {

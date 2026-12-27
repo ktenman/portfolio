@@ -68,10 +68,12 @@ describe('InstrumentTable', () => {
 
   describe('period totals', () => {
     const switchToLongerPeriod = async () => {
-      const wrapper = createWrapper({ rangeChange: { changeAmount: 100, changePercent: 1 } })
+      const wrapper = createWrapper({
+        rangeChange: { changeAmount: 100, changePercent: 1, addedAmount: 0, openingProfit: 0 },
+      })
       await wrapper.setProps({
         selectedPeriod: TimeRange.ONE_YEAR,
-        rangeChange: { changeAmount: 5000, changePercent: 40 },
+        rangeChange: { changeAmount: 5000, changePercent: 40, addedAmount: 0, openingProfit: 0 },
       })
       return wrapper.find('.total-price-change-item .total-value')
     }
@@ -79,7 +81,14 @@ describe('InstrumentTable', () => {
     it('should report the portfolio range change instead of the sum of the rows', () => {
       const wrapper = createWrapperWithInstrument(
         { priceChangeAmount: 689.62 },
-        { rangeChange: { changeAmount: 11862.06, changePercent: 20.29 } }
+        {
+          rangeChange: {
+            changeAmount: 11862.06,
+            changePercent: 20.29,
+            addedAmount: 0,
+            openingProfit: 0,
+          },
+        }
       )
       const change = wrapper.find('.total-price-change-item .total-value')
 

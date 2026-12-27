@@ -1,13 +1,14 @@
 <template>
   <div
     ref="root"
-    class="chart-container relative"
+    class="chart-container absolute inset-0"
     :class="{ 'touch-pan-y touch-pinch-zoom select-none [-webkit-touch-callout:none]': selectable }"
     :style="{ cursor }"
     data-testid="summary-chart"
     v-if="chartData"
   >
-    <canvas ref="canvas"></canvas>
+    <chart-earned-marks v-if="marks && frame" :frame="frame" v-bind="marks" />
+    <canvas ref="canvas" class="relative"></canvas>
     <chart-period-layer
       v-if="selectable && frame"
       v-model:period="period"
@@ -26,19 +27,27 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useMediaQuery } from '@vueuse/core'
 import { Chart, type ChartOptions, type LegendItem } from 'chart.js'
-import { formatDate, formatDateTime, formatCurrencyWithSymbol } from '../../utils/formatters'
+import {
+  formatCurrencyWithSymbol,
+  formatDate,
+  formatDateTime,
+  formatSignedCurrency,
+} from '../../utils/formatters'
 import { CHART_COLORS, schemeColor, withAlpha } from '../../constants/chart-colors'
-import { SettingName } from '../../models/generated/domain-models'
-import { useSetting } from '../../composables/use-setting'
 import { useTheme } from '../../composables/use-theme'
-import type { ChartDataPoint, PerformanceChartData } from '../../composables/use-portfolio-chart'
+import {
+  CHART_LINES,
+  useChartLines,
+  type ChartDataPoint,
+  type PerformanceChartData,
+} from '../../composables/use-portfolio-chart'
 import { usePeriodGesture } from '../../composables/use-period-gesture'
-import { frameBounds, type ChartFrame } from '../../services/chart-frame'
+import { MARKS_WIDTH, frameBounds, type ChartFrame } from '../../services/chart-frame'
 import { MIN_PERIOD_DAYS, type ChartPeriod } from '../../services/chart-period'
 import { daysBetween } from '../../utils/iso-dates'
 import { createPeriodVeil } from '../../plugins/period-veil'
+import ChartEarnedMarks from './chart-earned-marks.vue'
 import ChartPeriodLayer from './chart-period-layer.vue'
 import {
   chartTheme,
@@ -47,9 +56,11 @@ import {
   compactAmount,
   percentAmount,
 } from '../../plugins/chart'
+import { edgeDates, innerScale, roomForLabels } from '../../plugins/inner-scale'
 
 interface Props {
   data: ChartDataPoint | PerformanceChartData | null
+  added?: number
   today?: string
   backLabel?: string | null
 }
@@ -63,49 +74,33 @@ const emit = defineEmits<{
 
 const isPerformance = computed(() => props.data !== null && 'benchmarks' in props.data)
 
-const valueExtremes = computed(() =>
-  props.data && !('benchmarks' in props.data) ? props.data.extremes : null
-)
+const summary = computed(() => (props.data && !('benchmarks' in props.data) ? props.data : null))
 
-const hiddenSeries = useSetting<string[]>(SettingName.SUMMARY_HIDDEN_SERIES)
+const { isCompact, isShown, toggle } = useChartLines()
 
-const isHidden = (id: string) => hiddenSeries.value.includes(id)
-
-const toggleSeries = (index = -1) => {
-  const id = chartData.value?.datasets[index]?.seriesId
-  if (!id) return
-  hiddenSeries.value = isHidden(id)
-    ? hiddenSeries.value.filter(existing => existing !== id)
-    : [...hiddenSeries.value, id]
-}
-
-const performanceDataset = (
-  seriesId: string,
-  label: string,
-  color: string,
-  data: (number | null)[]
-) => ({
+const lineDataset = (seriesId: string, label: string, color: string, data: (number | null)[]) => ({
   seriesId,
   label,
-  hidden: isHidden(seriesId),
+  hidden: !isShown(seriesId),
   borderColor: color,
   backgroundColor: color,
   pointHoverBackgroundColor: color,
   data,
-  yAxisID: 'y' as const,
+  yAxisID: 'y',
 })
 
 const canvas = ref<HTMLCanvasElement | null>(null)
 const root = ref<HTMLElement | null>(null)
-const isCompact = useMediaQuery('(max-width: 768px)')
 
 let chart: Chart<'line'> | null = null
 
 const dates = computed(() => props.data?.labels ?? [])
 
+const isIntraday = computed(() => dates.value.some(label => label.includes('T')))
+
 const selectable = computed(() => {
   const labels = dates.value
-  if (labels.length < 2 || labels.some(label => label.includes('T'))) return false
+  if (labels.length < 2 || isIntraday.value) return false
   return daysBetween(labels[0], labels[labels.length - 1]) >= MIN_PERIOD_DAYS
 })
 
@@ -114,6 +109,16 @@ const hasPeriod = computed(() => shownPeriod.value !== null)
 const frame = ref<ChartFrame | null>(null)
 const legendHidden = ref(false)
 const legendVeiled = computed(() => selectable.value && legendHidden.value)
+
+const hasPercent = computed(() => !isPerformance.value && isShown('xirrAnnualReturn'))
+const hasMarks = computed(() => !isCompact.value && !isPerformance.value && isShown('earned'))
+
+const marks = computed(() => {
+  if (!summary.value || !hasMarks.value || hasPeriod.value || props.added === undefined) return null
+  const { totalValues, withoutEarnings } = summary.value
+  const last = totalValues.length - 1
+  return { value: totalValues[last], without: withoutEarnings[last], added: props.added }
+})
 
 const { drag, ring, inside, cursor } = usePeriodGesture({
   root,
@@ -158,88 +163,72 @@ const chartData = computed(() => {
     return {
       labels,
       datasets: [
-        performanceDataset(
-          'portfolio',
-          'Portfolio',
-          paint(CHART_COLORS[0]),
-          props.data.portfolioValues
-        ),
-        ...props.data.benchmarks.map(benchmark =>
-          performanceDataset(
-            benchmark.key,
-            benchmark.label,
-            paint(benchmark.color),
-            benchmark.values
-          )
+        lineDataset('portfolio', 'Portfolio', paint(CHART_COLORS[0]), props.data.portfolioValues),
+        ...props.data.benchmarks.map(({ key, label, color, values }) =>
+          lineDataset(key, label, paint(color), values)
         ),
       ],
     }
   }
 
+  const { gainArea, gainEdge, gainFill, label: dash, lossArea } = chartTheme.value
+  const details = {
+    totalValue: {
+      data: props.data.totalValues,
+      backgroundColor: withAlpha(paint(CHART_COLORS[0]), 0.08),
+      fill: !isShown('earned'),
+      rangeExtremes: hasPeriod.value ? null : props.data.extremes,
+    },
+    earned: {
+      data: props.data.withoutEarnings,
+      borderDash: [5, 4],
+      borderWidth: 1.5,
+      fill: { target: 0, above: lossArea, below: gainArea },
+      pointStyle: 'rect' as const,
+      pointBackgroundColor: gainFill,
+      pointBorderColor: gainEdge,
+      pointBorderWidth: 1,
+      pointHoverRadius: 0,
+    },
+    totalProfit: {
+      data: props.data.profitValues,
+      rangeExtremes: hasPeriod.value ? null : props.data.profitExtremes,
+    },
+    xirrAnnualReturn: { data: props.data.xirrValues, yAxisID: 'y1' },
+    earningsPerMonth: { data: props.data.earningsValues },
+  }
+
   return {
     labels,
-    datasets: [
-      {
-        seriesId: 'totalValue',
-        label: isCompact.value ? 'Value' : 'Total Value',
-        hidden: isHidden('totalValue'),
-        borderColor: paint(CHART_COLORS[0]),
-        backgroundColor: withAlpha(paint(CHART_COLORS[0]), 0.08),
-        pointHoverBackgroundColor: paint(CHART_COLORS[0]),
-        fill: true,
-        data: props.data.totalValues,
-        rangeExtremes: hasPeriod.value ? null : props.data.extremes,
-        yAxisID: 'y',
-      },
-      {
-        seriesId: 'totalProfit',
-        label: isCompact.value ? 'Profit' : 'Total Profit',
-        hidden: isHidden('totalProfit'),
-        borderColor: paint(CHART_COLORS[1]),
-        backgroundColor: paint(CHART_COLORS[1]),
-        pointHoverBackgroundColor: paint(CHART_COLORS[1]),
-        data: props.data.profitValues,
-        rangeExtremes: hasPeriod.value ? null : props.data.profitExtremes,
-        yAxisID: 'y',
-      },
-      {
-        seriesId: 'xirrAnnualReturn',
-        label: isCompact.value ? 'XIRR' : 'XIRR Annual Return',
-        hidden: isHidden('xirrAnnualReturn'),
-        borderColor: paint(CHART_COLORS[3]),
-        backgroundColor: paint(CHART_COLORS[3]),
-        pointHoverBackgroundColor: paint(CHART_COLORS[3]),
-        data: props.data.xirrValues,
-        yAxisID: 'y1',
-      },
-      {
-        seriesId: 'earningsPerMonth',
-        label: isCompact.value ? 'EPM' : 'Earnings Per Month',
-        hidden: isHidden('earningsPerMonth'),
-        borderColor: paint(CHART_COLORS[5]),
-        backgroundColor: paint(CHART_COLORS[5]),
-        pointHoverBackgroundColor: paint(CHART_COLORS[5]),
-        data: props.data.earningsValues,
-        yAxisID: 'y',
-      },
-    ],
+    datasets: CHART_LINES.map(({ key, title, label, color }) => ({
+      ...lineDataset(key, isCompact.value ? label : title, color ? paint(color) : dash, []),
+      ...details[key],
+    })),
   }
 })
 
 const tickFont = { size: 11 }
 
+const DOT_ROOM = 6
+
 const percentTick = (value: number | string) => `${percentAmount.format(Number(value))}%`
+
+const dateGap = computed(() => (isPerformance.value ? 8 : 25))
+const dateAlign = computed(() => (dates.value.length > 1 ? 'inner' : 'start'))
 
 const chartOptions = computed<ChartOptions<'line'>>(() => ({
   responsive: true,
-  aspectRatio: isCompact.value ? 1.76 : 2.05,
+  maintainAspectRatio: false,
   animation: false,
+  clip: DOT_ROOM,
   interaction: {
     mode: 'index',
     intersect: false,
   },
   layout: {
-    padding: { top: 28 },
+    padding: isCompact.value
+      ? { top: props.backLabel ? 70 : 38, left: 14, right: hasPercent.value ? 0 : 14 }
+      : { top: 28, right: hasMarks.value ? MARKS_WIDTH : DOT_ROOM },
   },
   elements: {
     point: {
@@ -254,29 +243,36 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
     },
   },
   plugins: {
+    filler: { drawTime: 'beforeDatasetsDraw' },
     tooltip: {
       ...chartTheme.value.tooltip,
       callbacks: {
         label: context => {
+          const { label, yAxisID } = context.dataset
           const value = context.parsed.y
-          if (value === null) return ` ${context.dataset.label}`
+          if (value === null) return ` ${label}`
+          if (label === 'Earned') {
+            const total = Number(chartData.value?.datasets[0].data[context.dataIndex])
+            return ` ${label}  ${formatSignedCurrency(Number((total - value).toFixed(2)), 'EUR')}`
+          }
           const formatted =
-            isPerformance.value || context.dataset.yAxisID === 'y1'
+            isPerformance.value || yAxisID === 'y1'
               ? `${value.toFixed(2)}%`
               : formatCurrencyWithSymbol(value)
-          return ` ${context.dataset.label}  ${formatted}`
+          return ` ${label}  ${formatted}`
         },
       },
     },
     legend: {
+      display: !isCompact.value || isPerformance.value,
       position: 'bottom' as const,
       align: 'start' as const,
       onClick: (_event, item) => {
-        if (!legendVeiled.value) toggleSeries(item.datasetIndex)
+        const line = chartData.value?.datasets[item.datasetIndex ?? -1]
+        if (line && !legendVeiled.value) toggle(line.seriesId)
       },
       labels: {
         usePointStyle: true,
-        pointStyle: 'circle' as const,
         boxWidth: 6,
         boxHeight: 6,
         padding: 16,
@@ -289,8 +285,10 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
   scales: {
     x: {
       border: { display: false },
-      grid: { display: false, tickLength: isPerformance.value ? 8 : 25 },
+      grid: { display: false, tickLength: isCompact.value ? 4 : dateGap.value },
+      ...(isCompact.value && { afterBuildTicks: edgeDates(isIntraday.value ? 3 : 4) }),
       ticks: {
+        ...(isCompact.value && { align: dateAlign.value, autoSkip: false, maxRotation: 0 }),
         maxTicksLimit: 5,
         color: hasPeriod.value ? 'transparent' : chartTheme.value.label,
         font: tickFont,
@@ -298,9 +296,11 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
     },
     y: {
       type: 'linear' as const,
-      display: true,
+      display: !isCompact.value,
       position: 'left' as const,
-      grace: valueExtremes.value ? '10%' : 0,
+      ...(isCompact.value
+        ? { afterBuildTicks: roomForLabels }
+        : { grace: summary.value?.extremes ? '10%' : 0 }),
       border: { display: false },
       grid: { color: chartTheme.value.grid },
       ticks: {
@@ -312,7 +312,7 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
       },
     },
     y1: {
-      display: !isPerformance.value,
+      display: hasPercent.value,
       type: 'linear' as const,
       position: 'right' as const,
       border: { display: false },
@@ -347,7 +347,7 @@ watch(
       type: 'line',
       data,
       options,
-      plugins: [crosshair, rangeExtremes, periodVeil],
+      plugins: [crosshair, innerScale, rangeExtremes, periodVeil],
     })
   },
   { flush: 'post' }

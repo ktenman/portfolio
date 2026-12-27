@@ -1,15 +1,16 @@
 <template>
   <div class="period-layer" :class="{ compact }">
-    <span
-      v-for="chip in chips"
-      :key="chip.part"
-      class="period-chip"
-      data-testid="period-chip"
-      :data-side="chip.side"
-      :style="{ left: px(chip.x), top: px(frame.axisY) }"
+    <div
+      v-for="(label, index) in labels"
+      :key="index"
+      class="period-labels"
+      data-testid="period-labels"
+      :style="{ '--x': px(label.x), '--width': px(frame.width), top: px(frame.axisY) }"
     >
-      {{ chip.text }}
-    </span>
+      <span v-for="date in label.dates" :key="date" class="period-chip" data-testid="period-chip">
+        {{ chipDate(date, today) }}
+      </span>
+    </div>
     <template v-if="settled">
       <span
         v-for="edge in edges"
@@ -42,14 +43,11 @@
       :style="{ left: px(ring.x), top: px(ring.y) }"
     />
     <div
+      v-if="aside"
       ref="aside"
       class="aside"
-      :class="{ unfit: hintHidden, spread }"
-      :style="{
-        left: spread ? px(frame.legendLeft) : undefined,
-        right: px(frame.width - asideRight),
-        top: px(frame.legendY),
-      }"
+      :class="{ unfit: aside === 'idle' && !fits }"
+      :style="compact ? undefined : { right: 0, top: px(frame.legendY) }"
     >
       <template v-if="aside === 'acts'">
         <span class="days" data-testid="period-days">
@@ -109,9 +107,6 @@ import {
 import type { PeriodDrag } from '../../composables/use-period-gesture'
 import { daysBetween } from '../../utils/iso-dates'
 
-type ChipSide = 'left' | 'right' | 'centre'
-type Aside = 'acts' | 'back' | 'idle' | 'drawing'
-
 const props = defineProps<{
   frame: ChartFrame
   period: ChartPeriod | null
@@ -138,10 +133,9 @@ const ICON = {
   'stroke-linejoin': 'round',
 } as const
 
-const SPLIT_PX = 96
+const JOIN_PX = 116
 const CHIP_REACH = 10
-const LEGEND_GAP = 16
-const COMPACT_INSET = 8
+const LEGEND_GAP = 8
 
 const px = (value: number) => `${value}px`
 
@@ -162,6 +156,7 @@ const edges = computed(() => {
     label: text,
     min,
     max,
+    dates: [period[part]],
     x: xOfDate(props.frame, period[part]),
     now: offset(period[part]),
     text: longDate(period[part]),
@@ -172,49 +167,34 @@ const edges = computed(() => {
   ]
 })
 
-const chips = computed(() => {
-  const period = props.period
-  if (!period) return []
-  const chip = (part: PeriodEdge, side: ChipSide) => ({
-    part,
-    side,
-    x: xOfDate(props.frame, period[part]),
-    text: chipDate(period[part], props.today),
-  })
-  if (period.from === period.to) return [chip('from', 'centre')]
-  const split = xOfDate(props.frame, period.to) - xOfDate(props.frame, period.from) < SPLIT_PX
-  return [chip('from', split ? 'left' : 'centre'), chip('to', split ? 'right' : 'centre')]
+const labels = computed(() => {
+  const [from, to] = edges.value
+  if (!from || to.x - from.x >= JOIN_PX) return edges.value
+  return [{ x: (from.x + to.x) / 2, dates: [...new Set([...from.dates, ...to.dates])] }]
 })
 
-const aside = computed<Aside>(() => {
+const aside = computed(() => {
   if (props.period) return settled.value ? 'acts' : 'drawing'
-  return props.backTo ? 'back' : 'idle'
+  if (props.backTo) return 'back'
+  return props.compact ? null : 'idle'
 })
 
 const hint = computed(() => {
-  if (aside.value === 'idle') {
-    return props.compact ? 'Hold, then slide' : 'Drag across the chart to pick a period'
-  }
+  if (aside.value === 'idle') return 'Drag across the chart to pick a period'
   if (!props.compact) return 'Release, then drag the edges to fine-tune'
   return days.value >= MIN_PERIOD_DAYS
     ? 'Lift, then drag the edges'
     : 'Slide to the other end of the period'
 })
 
-const spread = computed(() => props.compact && props.period !== null)
-
 const asideBox = useTemplateRef<HTMLElement>('aside')
 const backButton = useTemplateRef<HTMLButtonElement>('back')
 const { width: asideWidth } = useElementSize(asideBox)
 
-const asideRight = computed(() =>
-  props.compact ? props.frame.width - COMPACT_INSET : props.frame.right
-)
 const fits = computed(
-  () => asideRight.value - asideWidth.value - LEGEND_GAP >= props.frame.legendRight
+  () => props.frame.width - asideWidth.value - LEGEND_GAP >= props.frame.legendRight
 )
-const hintHidden = computed(() => aside.value === 'idle' && !fits.value)
-const legendHidden = computed(() => spread.value || (aside.value !== 'idle' && !fits.value))
+const legendHidden = computed(() => !props.compact && aside.value !== 'idle' && !fits.value)
 
 watch(legendHidden, hidden => emit('legend', hidden), { immediate: true })
 

@@ -57,6 +57,14 @@ const loadSeries = async (page: ReturnType<typeof usePage>, series: PortfolioSum
 }
 
 describe('useChartPeriod', () => {
+  it('should show whole days while a period is marked on a chart of hours', () => {
+    const page = usePage()
+    page.chart.value = [{ ...SERIES[4], date: '2026-01-21T09:00:00Z' }]
+    page.period.value = MID_JANUARY
+
+    expect(datesOf(page.chartSummaries.value)).toEqual(datesOf(SERIES))
+  })
+
   it('should show the whole loaded series before a zoom', () => {
     expect(datesOf(usePage().chartSummaries.value)).toEqual(datesOf(SERIES))
   })
@@ -91,6 +99,7 @@ describe('useChartPeriod', () => {
     expect(page.change.value).toEqual({
       amount: 60,
       percent: 5,
+      added: 150,
       phrase: 'from 6 January to 16 January',
     })
   })
@@ -119,6 +128,7 @@ describe('useChartPeriod', () => {
     expect(zoomedTo(MID_JANUARY).change.value).toEqual({
       amount: 60,
       percent: 5,
+      added: 150,
       phrase: 'from 6 January to 16 January',
     })
   })

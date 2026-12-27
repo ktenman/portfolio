@@ -113,4 +113,15 @@ describe('RangeChangeHeader', () => {
 
     expect(wrapper.find('.range-change').classes()).not.toContain('value-increase')
   })
+
+  it.each([
+    ['the money added in the period', 43200, '€43,200.00 added'],
+    ['money taken out without a minus', -5000, '€5,000.00 taken out'],
+    ['that nothing was added', 0, 'Nothing added'],
+  ])('should name %s', (_, added, words) => {
+    const props = { amount: 100, percent: 1, range: TimeRange.ONE_YEAR, added }
+    const wrapper = mount(RangeChangeHeader, { props })
+
+    expect(wrapper.get('[data-testid="added-money"]').text()).toBe(words)
+  })
 })

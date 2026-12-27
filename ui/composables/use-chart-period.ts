@@ -15,7 +15,7 @@ const boundsOf = (summaries: { date: string }[]): ChartPeriod | null => {
   return first ? { from: first.date, to: summaries[summaries.length - 1].date } : null
 }
 
-const within = <T extends { date: string }>(summaries: T[], window: ChartPeriod | null): T[] =>
+const within = (summaries: PortfolioSummaryDto[], window: ChartPeriod | null) =>
   window ? summaries.filter(({ date }) => date >= window.from && date <= window.to) : summaries
 
 const covers = (period: ChartPeriod, bounds: ChartPeriod): boolean =>
@@ -37,7 +37,6 @@ export function useChartPeriod(
   const today = computed(() => loaded.value?.to ?? '')
   const zoom = computed(() => clampTo(pinned.value, loaded.value))
   const zoomedPerformance = computed(() => within(ordered.value, zoom.value))
-  const zoomedChart = computed(() => within(chartSummaries.value, zoom.value))
   const view = computed(() => boundsOf(zoomedPerformance.value))
   const period = computed({
     get: () => clampTo(drawn.value, view.value),
@@ -86,7 +85,7 @@ export function useChartPeriod(
   return {
     period,
     today,
-    chartSummaries: zoomedChart,
+    chartSummaries: computed(() => (change.value ? zoomedPerformance.value : chartSummaries.value)),
     performanceSummaries: zoomedPerformance,
     change,
     zoomLabel,

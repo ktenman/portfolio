@@ -780,10 +780,28 @@ In `components/portfolio/portfolio-chart.vue`, series carry no point markers at 
 `hoverRadius: 5` — so a long daily series reads as a trend rather than as a beaded rope, at `borderWidth: 2` and
 `tension: 0.4`. That is the intended treatment for every line chart, but only the portfolio chart sets it today:
 `charts/line-chart.vue` sets `borderWidth: 2` and nothing else, and the bar chart is likewise unmigrated. The
-portfolio chart draws its four series from `CHART_COLORS` indices 0, 1, 3, and 5 rather than from consecutive
-entries, so no two lines on it are 45° neighbours. Every dataset sets `backgroundColor` from its own
-`borderColor` — as the colour itself, or via `withAlpha` for the one filled series. Without it Chart.js fills
-legend swatches with its default grey and the key stops matching the lines.
+portfolio chart draws four of its five series from `CHART_COLORS` indices 0, 1, 3, and 5 rather than from
+consecutive entries, so no two lines on it are 45° neighbours. Every dataset sets `backgroundColor` from its own
+`borderColor` — as the colour itself, or via `withAlpha` for Total Value, the one series with a fill of its own.
+Without it Chart.js fills legend swatches with its default grey and the key stops matching the lines.
+
+### What the period earned
+
+The summary chart's fifth series, Earned, is an area and not a line to read. A dashed line shows what the
+portfolio would be worth without what the period earned, and the gap between it and Total Value is filled in
+gain green, or in loss red where the period lost money. At the right end the gap is the headline's amount. The
+first hours of 1D to 1W lie before the close the range opened with, so nothing is filled there. The area is on by
+default, and while it is on, Total Value gives up its own pale fill.
+
+**A computer names the parts beside the plot.** `chart-earned-marks.vue` draws one upright line per part at the
+right end: "You earned" or "You lost" without a figure, because the headline carries it, and "You added" or "You
+took out" with one.
+
+**A phone gives that space to the plot.** Up to 768 px the chart runs from edge to edge, three quarters as tall
+as it is wide and at most 416 px. The amounts stand inside on their grid lines (`plugins/inner-scale.ts`), 10 px in
+so a period's edge never cuts them. One that would touch the highest or the lowest value, or that a drawn line runs
+along, is left out with its line. The added money moves under the headline, a Show row of `.platform-btn` chips
+replaces the legend, and the buttons for a marked period sit above the plot.
 
 ### The summary chart's range controls
 

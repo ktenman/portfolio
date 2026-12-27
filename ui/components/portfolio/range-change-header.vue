@@ -6,6 +6,14 @@
       <span>{{ rate }}</span>
     </span>
     <span class="range-period">{{ period }}</span>
+    <div class="mt-[7px] hidden text-ink-soft md-down:block" data-testid="added-money">
+      <span v-if="added" class="font-[550] text-ink">
+        <span>{{ addedParts[0] }}</span>
+        <span class="range-cents">{{ addedParts[1] }}</span>
+      </span>
+      <template v-else>Nothing</template>
+      {{ added && added < 0 ? 'taken out' : 'added' }}
+    </div>
   </div>
 </template>
 
@@ -16,6 +24,7 @@ import { useFlashOnChange } from '../../composables/use-flash-on-change'
 import { describeRange } from '../../composables/use-time-range'
 import type { TimeRange } from '../../models/generated/domain-models'
 import {
+  formatCurrencyWithSign,
   formatSignedCurrency,
   formatSignedPercent,
   getGainLossClass,
@@ -25,6 +34,7 @@ import {
 const props = defineProps<{
   amount: number
   percent: number
+  added?: number
   range: TimeRange
   phrase?: string
 }>()
@@ -40,6 +50,8 @@ const parts = computed(() => splitCents(formatSignedCurrency(animatedAmount.valu
 const rate = computed(() => ` (${formatSignedPercent(animatedPercent.value)})`)
 
 const period = computed(() => ` ${props.phrase ?? describeRange(props.range)}`)
+
+const addedParts = computed(() => splitCents(formatCurrencyWithSign(props.added, 'EUR')))
 
 const changeClass = computed(() => getGainLossClass(amount.value))
 </script>

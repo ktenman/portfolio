@@ -250,9 +250,7 @@ test('summary chart marks the high and low of the range', async ({ page }, testI
   await expect(page.getByTestId('summary-chart')).toHaveScreenshot('summary-range-extremes.png')
 })
 
-test('summary chart marks the high and low of total profit when total value is hidden', async ({
-  page,
-}, testInfo) => {
+test('summary chart with total value switched off on a computer', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'tablet')
   await stubShell(page)
   await stubEnums(page)

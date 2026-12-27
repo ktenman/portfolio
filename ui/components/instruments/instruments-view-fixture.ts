@@ -140,6 +140,8 @@ export const setupInstrumentsViewMocks = () => {
     vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
       changeAmount: 0,
       changePercent: 0,
+      addedAmount: 0,
+      openingProfit: 0,
     })
   })
 }

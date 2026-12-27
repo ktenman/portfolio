@@ -27,11 +27,16 @@ class PortfolioRangeChangeService(
   ): RangeChangeDto {
     val current = current(platforms)
     val opening = opening(range, platforms)
-    val amount = current.totalProfit.subtract(opening?.totalProfit ?: BigDecimal.ZERO)
-    val capital = (opening?.totalValue ?: BigDecimal.ZERO).add(contributions(platforms, opening?.entryDate))
+    val openingProfit = opening?.totalProfit ?: BigDecimal.ZERO
+    val amount = current.totalProfit.subtract(openingProfit)
+    val openingValue = opening?.totalValue ?: BigDecimal.ZERO
+    val capital = openingValue.add(contributions(platforms, opening?.entryDate))
+    val added = current.totalValue.subtract(openingValue).subtract(amount)
     return RangeChangeDto(
       changeAmount = amount.setScale(AMOUNT_SCALE, RoundingMode.HALF_UP),
       changePercent = percent(amount, capital),
+      addedAmount = added.setScale(AMOUNT_SCALE, RoundingMode.HALF_UP),
+      openingProfit = openingProfit,
     )
   }
 

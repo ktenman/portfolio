@@ -52,7 +52,7 @@
         {{ recalculationMessage }}
       </AlertMessage>
 
-      <header v-if="latestSummary" class="portfolio-headline">
+      <header v-if="latestSummary" class="portfolio-headline mb-6 md-down:mb-2.5">
         <h1>
           <span :class="headlineFlashClass">
             <span>{{ headlineAmount[0] }}</span>
@@ -65,6 +65,7 @@
             :key="`${rangeChange.range}:${rangeChange.platforms}`"
             :amount="periodChange?.amount ?? rangeChange.changeAmount"
             :percent="periodChange?.percent ?? rangeChange.changePercent"
+            :added="added"
             :range="rangeChange.range"
             :phrase="periodChange?.phrase"
           />
@@ -72,11 +73,14 @@
         </div>
       </header>
 
-      <div class="relative max-md:min-h-48 md:aspect-[2.05] md:w-[80.8%]">
+      <div
+        class="relative not-md-down:aspect-[2.05] not-md-down:w-[80.8%] md-down:-mx-6 md-down:h-[min(75vw,26rem)]"
+      >
         <portfolio-chart
           :key="chartKey"
           v-model:period="chartPeriod"
           :data="activeChartData"
+          :added="isRangeMixed ? undefined : added"
           :today="latestDay"
           :back-label="backLabel"
           @zoom="zoomIn"
@@ -90,16 +94,11 @@
       </AlertMessage>
 
       <div
-        class="mt-3 mb-6 flex flex-wrap items-center justify-between gap-3 md:mb-10 md:w-[80.8%]"
+        class="mt-3 mb-6 flex flex-wrap items-center justify-between gap-3 not-md-down:mb-10 not-md-down:w-[80.8%]"
         data-testid="chart-controls"
       >
         <chart-range-filter :selected="selectedRange" :zoom-label="zoomLabel" @select="pickRange" />
-        <chart-mode-toggle
-          :selected="selectedBenchmarks"
-          @select="selectBenchmark"
-          @pointerenter="loadBenchmarks"
-          @focusin="loadBenchmarks"
-        />
+        <chart-mode-toggle :comparing="performanceChartData !== null" @near="loadBenchmarks" />
       </div>
 
       <segmented-switch
@@ -153,7 +152,6 @@ import {
   usePortfolioChart,
   usePerformanceChart,
   useBenchmarkSelection,
-  type BenchmarkKey,
   type ChartBenchmark,
 } from '../composables/use-portfolio-chart'
 import { useConfirm } from '../composables/use-confirm'
@@ -226,6 +224,7 @@ const {
   performanceSummaries,
   benchmarks,
   rangeChange,
+  isRangeMixed,
   dailyCalendarRows,
   calendarHistory,
   loadCalendarHistory,
@@ -261,7 +260,16 @@ const {
   pick: pickRange,
 } = useChartPeriod(selectedRange, chartSummaries, performanceSummaries)
 
-const { processedChartData } = usePortfolioChart(zoomedChartSummaries)
+const SMALLEST_DEPOSIT = 1
+
+const added = computed(() => {
+  const amount = periodChange.value?.added ?? rangeChange.value?.addedAmount
+  return amount && Math.abs(amount) < SMALLEST_DEPOSIT ? 0 : amount
+})
+
+const { processedChartData } = usePortfolioChart(zoomedChartSummaries, () =>
+  zoomLabel.value || isRangeMixed.value ? undefined : rangeChange.value?.openingProfit
+)
 
 const selectedBenchmarks = useBenchmarkSelection()
 
@@ -274,12 +282,6 @@ const activeBenchmarks = computed<ChartBenchmark[]>(() =>
 const { performanceChartData } = usePerformanceChart(zoomedPerformanceSummaries, activeBenchmarks)
 
 const activeChartData = computed(() => performanceChartData.value ?? processedChartData.value)
-
-const selectBenchmark = (key: BenchmarkKey) => {
-  selectedBenchmarks.value = selectedBenchmarks.value.includes(key)
-    ? selectedBenchmarks.value.filter(selected => selected !== key)
-    : [...selectedBenchmarks.value, key]
-}
 
 const { confirm } = useConfirm()
 
@@ -362,10 +364,6 @@ const handleRecalculate = async () => {
 </script>
 
 <style scoped>
-.portfolio-headline {
-  margin-bottom: 1.5rem;
-}
-
 .portfolio-headline h1 {
   margin: 0;
   line-height: 1.05;

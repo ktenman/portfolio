@@ -19,10 +19,6 @@ const scroll = vi.hoisted(() => ({
 
 vi.mock('../services/api')
 vi.mock('../composables/use-confirm', () => ({ useConfirm: () => ({ confirm: vi.fn() }) }))
-vi.mock('./portfolio/portfolio-chart.vue', () => ({
-  __esModule: true,
-  default: { template: '<div />' },
-}))
 vi.mock('@vueuse/core', async importOriginal => ({
   ...(await importOriginal<typeof import('@vueuse/core')>()),
   useInfiniteScroll: (
@@ -63,7 +59,10 @@ const createQueryClient = () =>
 const mountPage = (queryClient = createQueryClient()) =>
   mount(PortfolioSummary, {
     attachTo: document.body,
-    global: { plugins: [[VueQueryPlugin, { queryClient }]] },
+    global: {
+      plugins: [[VueQueryPlugin, { queryClient }]],
+      stubs: { PortfolioChart: { template: '<div />' } },
+    },
   })
 
 type Wrapper = ReturnType<typeof mountPage>
@@ -138,6 +137,8 @@ describe('PortfolioSummary interval', () => {
     vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
       changeAmount: 0,
       changePercent: 0,
+      addedAmount: 0,
+      openingProfit: 0,
     })
     vi.mocked(portfolioSummaryService.getBenchmark).mockResolvedValue([])
     vi.mocked(portfolioSummaryService.getIntraday).mockResolvedValue([])

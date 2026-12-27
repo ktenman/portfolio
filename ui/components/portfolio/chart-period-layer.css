@@ -4,8 +4,15 @@
   pointer-events: none;
 }
 
-.period-chip {
+.period-labels {
   position: absolute;
+  left: 0;
+  display: flex;
+  gap: 4px;
+  transform: translate(clamp(4px, var(--x) - 50%, var(--width) - 100% - 4px), -50%);
+}
+
+.period-chip {
   padding: 2px 7px;
   font-size: 11px;
   font-weight: 600;
@@ -15,15 +22,6 @@
   background: var(--color-brass-wash);
   border: 1px solid var(--color-brass);
   border-radius: 6px;
-  transform: translate(-50%, -50%);
-}
-
-.period-chip[data-side='left'] {
-  transform: translate(calc(-100% + 8px), -50%);
-}
-
-.period-chip[data-side='right'] {
-  transform: translate(-8px, -50%);
 }
 
 .edge-hit {
@@ -190,6 +188,10 @@
   background: var(--color-surface-hover);
 }
 
+.period-layer.compact {
+  overflow-x: clip;
+}
+
 .compact .period-chip {
   padding: 2px 6px;
 }
@@ -209,11 +211,10 @@
 }
 
 .compact .aside {
-  gap: 14px;
-}
-
-.compact .aside.spread {
+  inset: 4px 24px auto;
   justify-content: space-between;
+  height: 28px;
+  transform: none;
 }
 
 .compact .days,
