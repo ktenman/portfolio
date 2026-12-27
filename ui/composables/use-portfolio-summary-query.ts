@@ -166,8 +166,10 @@ export function usePortfolioSummaryQuery(
     return mergeHistoricalWithCurrent(historicalSummaries, currentSummary.value)
   })
 
-  const performanceSummaries = computed(() =>
-    mergeHistoricalWithCurrent(seriesData.value ?? [], currentSummary.value)
+  const performanceSummaries = computed<typeof summaries.value>(last =>
+    last && isSeriesStale.value
+      ? last
+      : mergeHistoricalWithCurrent(seriesData.value ?? [], currentSummary.value)
   )
 
   const chartSummaries = computed<ChartSummary[]>(() => {
@@ -179,12 +181,9 @@ export function usePortfolioSummaryQuery(
   })
 
   const benchmarks = computed<ChartBenchmark[]>(() =>
-    benchmarkQueries.map(({ benchmark, query }) => ({
-      key: benchmark.key,
-      label: benchmark.label,
-      color: benchmark.color,
-      points: query.data.value ?? [],
-    }))
+    benchmarkQueries
+      .map(({ benchmark, query }) => ({ ...benchmark, points: query.data.value ?? [] }))
+      .filter(({ key, points }) => selectedBenchmarks.value.includes(key) && points.length > 0)
   )
 
   const sortedSummaries = computed(() => sortSummariesByDateAsc(summaries.value))
@@ -207,7 +206,7 @@ export function usePortfolioSummaryQuery(
     performanceSummaries,
     benchmarks,
     rangeChange: rangeChange.data,
-    isRangeMixed: computed(() => rangeChange.isPlaceholderData.value !== isRangeLoading.value),
+    isRangeMixed: computed(() => rangeChange.isPlaceholderData.value || isRangeLoading.value),
     ...calendar,
     sortedSummaries,
     reversedSummaries,

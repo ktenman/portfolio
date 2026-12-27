@@ -1,7 +1,7 @@
 <template>
   <div
     ref="root"
-    class="chart-container absolute inset-0"
+    class="chart-container absolute inset-0 print:relative print:w-fit"
     :class="{ 'touch-pan-y touch-pinch-zoom select-none [-webkit-touch-callout:none]': selectable }"
     :style="{ cursor }"
     data-testid="summary-chart"
@@ -104,8 +104,7 @@ const selectable = computed(() => {
   return daysBetween(labels[0], labels[labels.length - 1]) >= MIN_PERIOD_DAYS
 })
 
-const shownPeriod = computed(() => (selectable.value ? period.value : null))
-const hasPeriod = computed(() => shownPeriod.value !== null)
+const hasPeriod = computed(() => period.value !== null)
 const frame = ref<ChartFrame | null>(null)
 const legendHidden = ref(false)
 const legendVeiled = computed(() => selectable.value && legendHidden.value)
@@ -130,7 +129,7 @@ const { drag, ring, inside, cursor } = usePeriodGesture({
 
 const periodVeil = createPeriodVeil({
   drawing: () => ({
-    period: shownPeriod.value,
+    period: period.value,
     dragging: drag.value !== null,
     inside: inside.value,
   }),
@@ -251,15 +250,10 @@ const chartOptions = computed<ChartOptions<'line'>>(() => ({
           const { label, yAxisID } = context.dataset
           const value = context.parsed.y
           if (value === null) return ` ${label}`
-          if (label === 'Earned') {
-            const total = Number(chartData.value?.datasets[0].data[context.dataIndex])
-            return ` ${label}  ${formatSignedCurrency(Number((total - value).toFixed(2)), 'EUR')}`
-          }
-          const formatted =
-            isPerformance.value || yAxisID === 'y1'
-              ? `${value.toFixed(2)}%`
-              : formatCurrencyWithSymbol(value)
-          return ` ${label}  ${formatted}`
+          if (isPerformance.value || yAxisID === 'y1') return ` ${label}  ${value.toFixed(2)}%`
+          if (label !== 'Earned') return ` ${label}  ${formatCurrencyWithSymbol(value)}`
+          const earned = Number(summary.value?.totalValues[context.dataIndex]) - value
+          return ` ${label}  ${formatSignedCurrency(Number(earned.toFixed(2)), 'EUR')}`
         },
       },
     },
@@ -353,7 +347,7 @@ watch(
   { flush: 'post' }
 )
 
-watch([shownPeriod, drag, inside], () => chart?.draw())
+watch([period, drag, inside], () => chart?.draw())
 
 onBeforeUnmount(() => chart?.destroy())
 </script>

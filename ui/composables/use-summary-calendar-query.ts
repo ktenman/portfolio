@@ -121,7 +121,10 @@ export function useSummaryCalendarQuery({
   watch(
     () => currentSummary.value?.date,
     (date, previousDate) => {
-      if (date && previousDate) refetchCalendar({ cancelRefetch: false })
+      if (!date || !previousDate) return
+      const options = { cancelRefetch: false }
+      refetchCalendar(options)
+      queryClient.invalidateQueries({ queryKey: ['portfolio-summary', 'series'] }, options)
     }
   )
 

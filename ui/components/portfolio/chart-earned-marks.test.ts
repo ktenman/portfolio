@@ -1,22 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import type { ChartFrame } from '../../services/chart-frame'
+import { readFrame } from '../../services/chart-frame'
+import { fakeChart } from '../../tests/fixtures'
 import ChartEarnedMarks from './chart-earned-marks.vue'
 
-const FRAME: ChartFrame = {
-  width: 1020,
-  left: 50,
-  right: 896,
-  top: 28,
-  bottom: 428,
-  low: 0,
-  high: 200000,
-  axisY: 462,
-  legendY: 484,
-  legendRight: 480,
-  xs: [50, 896],
-  dates: ['2025-12-27', '2026-12-27'],
-}
+const FRAME = { ...readFrame(fakeChart(), [])!, top: 28, bottom: 428, low: 0, high: 200000 }
 
 const mountMarks = (amounts: { value?: number; without?: number; added?: number } = {}) =>
   mount(ChartEarnedMarks, {

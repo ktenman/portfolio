@@ -94,8 +94,8 @@ describe('usePortfolioChart', () => {
     const points = [
       ['2022-12-31T23:00:00Z', 9700, 700],
       ['2023-01-01', 10000, 1000],
-      ['2023-01-01T09:00:00Z', 9800, 800],
-      ['2023-01-02T09:00:00Z', 10050, 1050],
+      ['2023-01-01T21:59:00Z', 9800, 800],
+      ['2023-01-01T22:00:00Z', 10050, 1050],
     ] as const
     const summaries = points.map(([date, totalValue, totalProfit]) =>
       createPortfolioSummaryDto({ date, totalValue, totalProfit })
@@ -109,6 +109,16 @@ describe('usePortfolioChart', () => {
     const { processedChartData } = usePortfolioChart(ref(mockSummaries), () => 250)
 
     expect(processedChartData.value?.withoutEarnings).toEqual([9250, 9250, 9750])
+  })
+
+  it('should keep the chart as it is when an answer brings the same opening profit', () => {
+    const answer = ref({ openingProfit: 1000 })
+    const summaries = ref(mockSummaries)
+    const { processedChartData } = usePortfolioChart(summaries, () => answer.value.openingProfit)
+    const drawn = processedChartData.value
+    answer.value = { openingProfit: 1000 }
+
+    expect(processedChartData.value).toBe(drawn)
   })
 
   it('should sort summaries chronologically', () => {

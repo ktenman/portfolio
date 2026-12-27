@@ -74,7 +74,7 @@
       </header>
 
       <div
-        class="relative not-md-down:aspect-[2.05] not-md-down:w-[80.8%] md-down:-mx-6 md-down:h-[min(75vw,26rem)]"
+        class="relative not-md-down:aspect-[2.05] not-md-down:w-[80.8%] md-down:-mx-6 md-down:h-[min(75vw,26rem)] print:h-auto!"
       >
         <portfolio-chart
           :key="chartKey"
@@ -148,12 +148,7 @@
 import { defineAsyncComponent, computed, h, ref, watch } from 'vue'
 import { useInfiniteScroll, useLocalStorage, useWindowSize } from '@vueuse/core'
 import { usePortfolioSummaryQuery } from '../composables/use-portfolio-summary-query'
-import {
-  usePortfolioChart,
-  usePerformanceChart,
-  useBenchmarkSelection,
-  type ChartBenchmark,
-} from '../composables/use-portfolio-chart'
+import { usePortfolioChart, usePerformanceChart } from '../composables/use-portfolio-chart'
 import { useConfirm } from '../composables/use-confirm'
 import { usePlatformFilter } from '../composables/use-platform-filter'
 import { useTransactionPlatforms } from '../composables/use-transaction-platforms'
@@ -271,15 +266,7 @@ const { processedChartData } = usePortfolioChart(zoomedChartSummaries, () =>
   zoomLabel.value || isRangeMixed.value ? undefined : rangeChange.value?.openingProfit
 )
 
-const selectedBenchmarks = useBenchmarkSelection()
-
-const activeBenchmarks = computed<ChartBenchmark[]>(() =>
-  benchmarks.value.filter(
-    benchmark => selectedBenchmarks.value.includes(benchmark.key) && benchmark.points.length > 0
-  )
-)
-
-const { performanceChartData } = usePerformanceChart(zoomedPerformanceSummaries, activeBenchmarks)
+const { performanceChartData } = usePerformanceChart(zoomedPerformanceSummaries, benchmarks)
 
 const activeChartData = computed(() => performanceChartData.value ?? processedChartData.value)
 
@@ -293,7 +280,7 @@ watch(width, () => {
 })
 
 const chartKey = computed(() =>
-  [resizeCount.value, ...activeBenchmarks.value.map(benchmark => benchmark.key)].join('-')
+  [resizeCount.value, ...benchmarks.value.map(benchmark => benchmark.key)].join('-')
 )
 
 const viewState = computed<ViewState>(() => {

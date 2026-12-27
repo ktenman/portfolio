@@ -1,6 +1,13 @@
 import type { ImdbRating, PoffFilm, PoffScreening } from '../models/generated/domain-models'
 import { count } from './formatters'
-import { addDays, daysBetween, formatDayMonth, formatWeekdayDate, monthName } from './iso-dates'
+import {
+  addDays,
+  daysBetween,
+  formatDayMonth,
+  formatWeekdayDate,
+  monthName,
+  tallinnDay,
+} from './iso-dates'
 
 export type City = 'Tallinn' | 'Tartu'
 
@@ -34,12 +41,6 @@ const PREMIERES = [
 ]
 
 const ZONE = 'Europe/Tallinn'
-const DAY = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: ZONE,
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-})
 const TIME = new Intl.DateTimeFormat('et-EE', {
   timeZone: ZONE,
   hour: '2-digit',
@@ -52,8 +53,6 @@ const FULL = new Intl.DateTimeFormat('en-GB', {
   month: 'long',
   year: 'numeric',
 })
-
-export const tallinnDay = (instant: string): string => DAY.format(new Date(instant))
 
 export const festivalDays = (films: PoffFilm[]): string[] => {
   const days = films.flatMap(f => f.screenings.map(s => tallinnDay(s.start))).sort()

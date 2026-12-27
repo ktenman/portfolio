@@ -403,6 +403,7 @@ describe('PortfolioChart', () => {
     })
 
     it('should hide the right axis in performance mode', async () => {
+      hideLines()
       await createWrapper({ data: mockPerformanceData })
 
       expect(chartOptions().scales.y1.display).toBe(false)
@@ -422,6 +423,16 @@ describe('PortfolioChart', () => {
       })
 
       expect(label).toContain('%')
+    })
+
+    it('should tell the annual return as a percentage beside the amounts', async () => {
+      await createWrapper()
+      const label = chartOptions().plugins.tooltip.callbacks.label({
+        parsed: { y: 5.25 },
+        dataset: { label: 'XIRR Annual Return', yAxisID: 'y1' },
+      })
+
+      expect(label).toBe(' XIRR Annual Return  5.25%')
     })
 
     it('should show the right axis while XIRR is shown', async () => {

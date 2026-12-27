@@ -198,6 +198,7 @@ describe('PortfolioSummary opening', () => {
     [0.01, 'Nothing added'],
     [-0.99, 'Nothing added'],
     [1, '€1.00 added'],
+    [-1, '€1.00 taken out'],
   ])('takes added money under a euro for rounding: %d', async (addedAmount, words) => {
     vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
       ...RANGE_CHANGE,
@@ -209,9 +210,10 @@ describe('PortfolioSummary opening', () => {
     expect(wrapper.get('[data-testid="added-money"]').text()).toBe(words)
   })
 
-  it.each(['getRangeChange', 'getSeries'] as const)(
+  it.each(['getRangeChange', 'getSeries', 'getIntraday'] as const)(
     'mixes no figures of two ranges in the chart while %s is unanswered',
     async request => {
+      localStorage.setItem(STORAGE_KEYS.SUMMARY_CHART_RANGE, TimeRange.ONE_WEEK)
       const wrapper = mountPage()
       await settle()
       const chart = wrapper.getComponent(PortfolioChart)
@@ -229,6 +231,20 @@ describe('PortfolioSummary opening', () => {
       ])
     }
   )
+
+  it('mixes no figures of two ranges after two quick switches', async () => {
+    const wrapper = mountPage()
+    await settle()
+    const [day, week] = wrapper.findAll('[data-testid="chart-controls"] button')
+    vi.mocked(portfolioSummaryService.getRangeChange).mockImplementation(unanswered)
+    await day.trigger('click')
+    await settle()
+    vi.mocked(portfolioSummaryService.getSeries).mockImplementation(unanswered)
+    await week.trigger('click')
+    await settle()
+
+    expect(wrapper.getComponent(PortfolioChart).props('added')).toBeUndefined()
+  })
 
   it('measures what was earned from the profit the range opened with', async () => {
     const wrapper = mountPage()

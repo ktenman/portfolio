@@ -776,14 +776,14 @@ the `L 0.80` tier and the chart's largest category read as its faintest.
 
 ### Line and bar charts
 
-In `components/portfolio/portfolio-chart.vue`, series carry no point markers at rest — `radius: 0`,
-`hoverRadius: 5` — so a long daily series reads as a trend rather than as a beaded rope, at `borderWidth: 2` and
-`tension: 0.4`. That is the intended treatment for every line chart, but only the portfolio chart sets it today:
-`charts/line-chart.vue` sets `borderWidth: 2` and nothing else, and the bar chart is likewise unmigrated. The
-portfolio chart draws four of its five series from `CHART_COLORS` indices 0, 1, 3, and 5 rather than from
-consecutive entries, so no two lines on it are 45° neighbours. Every dataset sets `backgroundColor` from its own
-`borderColor` — as the colour itself, or via `withAlpha` for Total Value, the one series with a fill of its own.
-Without it Chart.js fills legend swatches with its default grey and the key stops matching the lines.
+In `components/portfolio/portfolio-chart.vue`, series carry no point markers at rest — `radius: 0`, `hoverRadius:
+5` — so a long daily series reads as a trend rather than as a beaded rope, at `borderWidth: 2` and
+`cubicInterpolationMode: 'monotone'`. That is the intended treatment for every line chart, but only the portfolio
+chart sets it today: `charts/line-chart.vue` sets `borderWidth: 2` and nothing else, and the bar chart is likewise
+unmigrated. The portfolio chart draws four of its five series from `CHART_COLORS` indices 0, 1, 3, and 5 rather
+than from consecutive entries, so no two lines on it are 45° neighbours. Every dataset sets `backgroundColor` from
+its own `borderColor` — as the colour itself, or via `withAlpha` for Total Value, the one series with a fill of its
+own. Without it Chart.js fills legend swatches with its default grey and the key stops matching the lines.
 
 ### What the period earned
 
@@ -799,9 +799,9 @@ took out" with one.
 
 **A phone gives that space to the plot.** Up to 768 px the chart runs from edge to edge, three quarters as tall
 as it is wide and at most 416 px. The amounts stand inside on their grid lines (`plugins/inner-scale.ts`), 10 px in
-so a period's edge never cuts them. One that would touch the highest or the lowest value, or that a drawn line runs
-along, is left out with its line. The added money moves under the headline, a Show row of `.platform-btn` chips
-replaces the legend, and the buttons for a marked period sit above the plot.
+to clear a period's edge at the start of the chart. One that would touch the highest or the lowest value, or that a
+drawn line runs along, is left out with its line. The added money moves under the headline, a Show row of
+`.platform-btn` chips replaces the legend, and the buttons for a marked period sit above the plot.
 
 ### The summary chart's range controls
 
@@ -815,12 +815,11 @@ one button on the tab rail naming the selected period. It wears `.form-select-sm
 chevron pulled in so the rail stays on one line at 375 px. The shortlist joins the popover there, above the other
 two rows.
 
-**The change figure floats over the plot, not above it.** `range-change-header.vue` is absolutely positioned at
-the chart's top-left inside `.chart-frame` and is `pointer-events: none`, so it reads as an annotation on the
-plot rather than as another header competing with the card's title. It carries a real U+2212 minus for negative
-values — not a hyphen — and takes its colour from the shared `getGainLossClass`.
+**The change figure stands above the plot, in the page header.** `range-change-header.vue` follows the total value
+inside `.portfolio-headline`. It carries a real U+2212 minus for negative values — not a hyphen — and takes its
+colour from the shared `getGainLossClass`.
 
-**Loading is a veil, not a swap.** While a new range resolves, `.chart-veil` covers the plot at
+**Loading is a veil, not a swap.** While a new range resolves, `.loading-veil` covers the plot at
 `color-mix(in srgb, var(--color-surface) 72%, transparent)` with the spinner centred on it. The old chart stays
 visible and dimmed underneath, so the card does not collapse and reflow the page beneath it. 72% is the point:
 opaque enough that the stale figures cannot be misread as current, transparent enough that the shape of the

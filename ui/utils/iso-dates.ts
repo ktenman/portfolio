@@ -21,6 +21,10 @@ const FULL_MONTH = new Intl.DateTimeFormat('en-US', {
   timeZone: 'UTC',
 })
 
+const TALLINN_DAY = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Tallinn' })
+
+export const tallinnDay = (instant: string): string => TALLINN_DAY.format(new Date(instant))
+
 const toIsoDate = (utcMs: number): string => new Date(utcMs).toISOString().slice(0, 10)
 
 export const addDays = (date: string, days: number): string =>

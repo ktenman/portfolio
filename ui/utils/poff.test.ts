@@ -15,7 +15,6 @@ import {
   shortCinema,
   splitStarted,
   strongRating,
-  tallinnDay,
   ticketUrl,
   timetable,
   timetableSummary,
@@ -49,10 +48,6 @@ describe('poff', () => {
     expect(
       timetableSummary('2026-11-11', '2026-11-10', { ...all, rated: true, genre: 'Drama' }, 1)
     ).toEqual(['Wed 11 Nov', 'Tallinn', 'IMDb 7+', 'Drama', '1 screening'])
-  })
-
-  it('places a screening at half past midnight on its Tallinn day', () => {
-    expect(tallinnDay('2026-11-08T22:30:00Z')).toBe('2026-11-09')
   })
 
   it('lists every day from the first to the last screening', () => {

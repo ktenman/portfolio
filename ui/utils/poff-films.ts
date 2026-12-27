@@ -1,6 +1,6 @@
 import type { PoffFilm, PoffScreening } from '../models/generated/domain-models'
 import { count } from './formatters'
-import { formatWeekdayDate } from './iso-dates'
+import { formatWeekdayDate, tallinnDay } from './iso-dates'
 import {
   type City,
   switchLabels,
@@ -9,7 +9,6 @@ import {
   ratedSeven,
   shortCinema,
   strongRating,
-  tallinnDay,
 } from './poff'
 
 export interface FilmFilters {

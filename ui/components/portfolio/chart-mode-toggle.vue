@@ -9,7 +9,7 @@
     @pointerenter="group.near"
     @focusin="group.near"
   >
-    <span class="me-1 shrink-0 text-label font-medium text-ink md-down:me-0 md-down:w-[54px]">
+    <span class="me-1 shrink-0 text-label font-medium text-ink md-down:me-0 md-down:min-w-13.5">
       {{ group.label }}
     </span>
     <div class="flex flex-wrap gap-1.5 md-down:gap-1">
