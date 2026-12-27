@@ -83,6 +83,8 @@ describe('usePortfolioSummaryQuery daily calendar rows', () => {
     vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
       changeAmount: 0,
       changePercent: 0,
+      addedAmount: 0,
+      openingProfit: 0,
     })
     vi.mocked(portfolioSummaryService.getBenchmark).mockResolvedValue([])
     vi.mocked(portfolioSummaryService.getIntraday).mockResolvedValue([])

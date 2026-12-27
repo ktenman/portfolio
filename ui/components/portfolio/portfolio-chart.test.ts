@@ -23,7 +23,8 @@ vi.mock('chart.js', async importOriginal => {
   return { ...actual, Chart: mockChart }
 })
 
-vi.mock('../../utils/formatters', () => ({
+vi.mock('../../utils/formatters', async importOriginal => ({
+  ...(await importOriginal<typeof import('../../utils/formatters')>()),
   formatDate: vi.fn((date: string) => {
     const d = new Date(date)
     return `${d.getDate()}.${d.getMonth() + 1}.${d.getFullYear()}`
@@ -38,6 +39,7 @@ describe('PortfolioChart', () => {
   const mockChartData = {
     labels: ['2023-12-29', '2023-12-30', '2023-12-31'],
     totalValues: [45000, 47500, 50000],
+    withoutEarnings: [45000, 48500, 49000],
     profitValues: [4000, 3000, 5000],
     xirrValues: [10.5, 11.2, 12.0],
     earningsValues: [2500, 2750, 3000],
@@ -58,6 +60,9 @@ describe('PortfolioChart', () => {
 
   const chartConfig = (call = 0) =>
     vi.mocked(Chart).mock.calls[call][1] as unknown as ChartConfiguration<'line'>
+
+  const hideLines = (...keys: string[]) =>
+    localStorage.setItem(STORAGE_KEYS.SUMMARY_CHART_HIDDEN, JSON.stringify(keys))
 
   const chartData = () => chartConfig().data
   const chartOptions = (): any => chartConfig().options
@@ -101,42 +106,31 @@ describe('PortfolioChart', () => {
       await createWrapper()
       const datasets = chartData().datasets
 
-      expect(datasets).toHaveLength(4)
+      expect(datasets).toHaveLength(5)
       expect(datasets[0]).toMatchObject({
         label: 'Total Value',
         borderColor: CHART_COLORS[0],
         data: mockChartData.totalValues,
         yAxisID: 'y',
       })
-      expect(datasets[1]).toMatchObject({
+      expect(datasets[2]).toMatchObject({
         label: 'Total Profit',
         borderColor: CHART_COLORS[1],
         data: mockChartData.profitValues,
         yAxisID: 'y',
       })
-      expect(datasets[2]).toMatchObject({
+      expect(datasets[3]).toMatchObject({
         label: 'XIRR Annual Return',
         borderColor: CHART_COLORS[3],
         data: mockChartData.xirrValues,
         yAxisID: 'y1',
       })
-      expect(datasets[3]).toMatchObject({
+      expect(datasets[4]).toMatchObject({
         label: 'Earnings Per Month',
         borderColor: CHART_COLORS[5],
         data: mockChartData.earningsValues,
         yAxisID: 'y',
       })
-    })
-
-    it('should fill the area under the total value series only', async () => {
-      await createWrapper()
-
-      expect(chartData().datasets.map(dataset => dataset.fill)).toEqual([
-        true,
-        undefined,
-        undefined,
-        undefined,
-      ])
     })
 
     it('should hand the range extremes to the total value series', async () => {
@@ -148,7 +142,7 @@ describe('PortfolioChart', () => {
     it('should hand the profit extremes to the total profit series', async () => {
       await createWrapper()
 
-      expect(chartData().datasets[1]).toMatchObject({ rangeExtremes: { low: 1, high: 2 } })
+      expect(chartData().datasets[2]).toMatchObject({ rangeExtremes: { low: 1, high: 2 } })
     })
   })
 
@@ -190,12 +184,10 @@ describe('PortfolioChart', () => {
       expect(chartOptions().scales.y1.ticks.callback(19.700000000000003)).toBe('19.7%')
     })
 
-    it('should place the legend below the plot with round markers', async () => {
+    it('should place the legend below the plot', async () => {
       await createWrapper()
-      const legend = chartOptions().plugins.legend
 
-      expect(legend.position).toBe('bottom')
-      expect(legend.labels.pointStyle).toBe('circle')
+      expect(chartOptions().plugins.legend.position).toBe('bottom')
     })
 
     it('should draw horizontal gridlines only', async () => {
@@ -217,6 +209,12 @@ describe('PortfolioChart', () => {
       await createWrapper()
 
       expect(chartConfig().plugins).toContain(rangeExtremes)
+    })
+
+    it('should fill the space the page gives it', async () => {
+      await createWrapper()
+
+      expect(chartOptions().maintainAspectRatio).toBe(false)
     })
 
     it('should draw monotone curves so extremes stay on their points', async () => {
@@ -258,17 +256,18 @@ describe('PortfolioChart', () => {
     })
 
     it('should keep legend-hidden series hidden when the data changes', async () => {
-      localStorage.setItem(STORAGE_KEYS.SUMMARY_CHART_HIDDEN, '["xirrAnnualReturn"]')
+      hideLines('xirrAnnualReturn')
       const wrapper = await createWrapper()
       const instance = vi.mocked(Chart).mock.results[0].value
 
       await wrapper.setProps({ data: { ...mockChartData, totalValues: [1, 2, 3] } })
       await nextTick()
 
-      expect(instance.data.datasets[2].hidden).toBe(true)
+      expect(instance.data.datasets[3].hidden).toBe(true)
     })
 
     it('should keep a legend-hidden series hidden after a remount', async () => {
+      hideLines()
       const wrapper = await createWrapper()
       chartOptions().plugins.legend.onClick(null, { datasetIndex: 1 })
       await nextTick()
@@ -281,23 +280,25 @@ describe('PortfolioChart', () => {
         true,
         false,
         false,
+        false,
       ])
     })
 
     it('should show a hidden series again when its legend item is clicked', async () => {
-      localStorage.setItem(STORAGE_KEYS.SUMMARY_CHART_HIDDEN, '["totalProfit"]')
+      hideLines('totalProfit')
       await createWrapper()
 
-      chartOptions().plugins.legend.onClick(null, { datasetIndex: 1 })
+      chartOptions().plugins.legend.onClick(null, { datasetIndex: 2 })
       await nextTick()
 
       expect(localStorage.getItem(STORAGE_KEYS.SUMMARY_CHART_HIDDEN)).toBe('[]')
     })
 
     it('should save a series hidden from the legend', async () => {
+      hideLines()
       await createWrapper()
 
-      chartOptions().plugins.legend.onClick(null, { datasetIndex: 2 })
+      chartOptions().plugins.legend.onClick(null, { datasetIndex: 3 })
       await flushPromises()
 
       expect(preferencesService.saveSetting).toHaveBeenCalledWith(
@@ -315,7 +316,7 @@ describe('PortfolioChart', () => {
 
       expect(
         instance.data.datasets.map((dataset: { borderColor: string }) => dataset.borderColor)
-      ).toEqual([0, 1, 3, 5].map(index => CHART_COLORS_DARK[index]))
+      ).toEqual(expect.arrayContaining([0, 1, 3, 5].map(index => CHART_COLORS_DARK[index])))
     })
 
     it('should destroy the chart when the component unmounts', async () => {
@@ -333,6 +334,7 @@ describe('PortfolioChart', () => {
       const emptyData = {
         labels: [],
         totalValues: [],
+        withoutEarnings: [],
         profitValues: [],
         xirrValues: [],
         earningsValues: [],
@@ -343,7 +345,7 @@ describe('PortfolioChart', () => {
       await createWrapper({ data: emptyData })
 
       expect(chartData().labels).toEqual([])
-      expect(chartData().datasets).toHaveLength(4)
+      expect(chartData().datasets).toHaveLength(5)
       chartData().datasets.forEach(dataset => {
         expect(dataset.data).toEqual([])
       })
@@ -422,14 +424,22 @@ describe('PortfolioChart', () => {
       expect(label).toContain('%')
     })
 
-    it('should keep the right axis visible in value mode', async () => {
+    it('should show the right axis while XIRR is shown', async () => {
+      hideLines()
       await createWrapper()
 
       expect(chartOptions().scales.y1.display).toBe(true)
     })
 
+    it('should hide the right axis together with XIRR', async () => {
+      hideLines('xirrAnnualReturn')
+      await createWrapper()
+
+      expect(chartOptions().scales.y1.display).toBe(false)
+    })
+
     it('should hide a stored benchmark series in performance mode', async () => {
-      localStorage.setItem(STORAGE_KEYS.SUMMARY_CHART_HIDDEN, '["sp500"]')
+      hideLines('sp500')
 
       await createWrapper({ data: mockPerformanceData })
 

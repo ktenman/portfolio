@@ -83,6 +83,10 @@ export const chartTheme = computed(() => {
     brass: resolve('brass'),
     crosshair: resolve('ink-faint'),
     ink: resolve('ink'),
+    gainArea: resolve('gain-step-1'),
+    lossArea: resolve('loss-step-1'),
+    gainFill: resolve('gain-step-2'),
+    gainEdge: resolve('gain-step-3'),
     tooltip: {
       ...TOOLTIP_LAYOUT,
       backgroundColor: resolve(fill),
@@ -132,16 +136,7 @@ const MARKER_RADIUS = 3.5
 const TICK_START = 7
 const TICK_END = 14
 const LABEL_OFFSET = 17
-
-const amountFont = `600 11px ${Chart.defaults.font.family}`
-
-interface ExtremeMarker {
-  x: number
-  y: number
-  index: number
-  amount: string
-  direction: Direction
-}
+const LABEL_HEIGHT = 11
 
 interface ExtremesDataset {
   rangeExtremes?: RangeExtremes | null
@@ -151,27 +146,33 @@ interface HaloText {
   text: string
   x: number
   y: number
-  font: string
   color: string
 }
 
 const extremesOf = (dataset: unknown) => (dataset as ExtremesDataset | undefined)?.rangeExtremes
 
-const markerAt = (
-  chart: Chart,
-  datasetIndex: number,
-  index: number,
-  direction: Direction
-): ExtremeMarker => {
-  const { x, y } = chart.getDatasetMeta(datasetIndex).data[index]
-  return {
-    x,
-    y,
-    index,
-    amount: formatCurrencyWithSymbol(chart.data.datasets[datasetIndex].data[index] as number),
-    direction,
+export const markersOf = (chart: Chart) => {
+  const { ctx, chartArea, data } = chart
+  const shown = data.datasets.findIndex(
+    (dataset, index) => extremesOf(dataset) && chart.isDatasetVisible(index)
+  )
+  const extremes = extremesOf(data.datasets[shown])
+  if (!extremes) return []
+  const { borderColor, data: values } = data.datasets[shown]
+  const marker = (index: number, direction: Direction) => {
+    const { x, y } = chart.getDatasetMeta(shown).data[index]
+    const amount = formatCurrencyWithSymbol(values[index] as number)
+    ctx.font = `600 11px ${Chart.defaults.font.family}`
+    const { width } = ctx.measureText(amount)
+    const left = Math.min(Math.max(x - width / 2, chartArea.left), chartArea.right - width)
+    const ends = [y - direction * MARKER_RADIUS, y + direction * (LABEL_OFFSET + LABEL_HEIGHT)]
+    const box = { left, top: Math.min(...ends), bottom: Math.max(...ends) }
+    return { ...box, x, y, index, amount, color: String(borderColor), direction }
   }
+  return [marker(extremes.high, ABOVE), marker(extremes.low, BELOW)]
 }
+
+type ExtremeMarker = ReturnType<typeof markersOf>[number]
 
 const drawTick = (ctx: CanvasRenderingContext2D, { x, y, direction }: ExtremeMarker) => {
   strokeVerticalLine(ctx, x, y + direction * TICK_START, y + direction * TICK_END)
@@ -191,8 +192,7 @@ export const drawDot = (
   ctx.stroke()
 }
 
-const drawHaloText = (ctx: CanvasRenderingContext2D, { text, x, y, font, color }: HaloText) => {
-  ctx.font = font
+export const drawHaloText = (ctx: CanvasRenderingContext2D, { text, x, y, color }: HaloText) => {
   ctx.lineJoin = 'round'
   ctx.lineWidth = 3
   ctx.strokeStyle = chartTheme.value.surface
@@ -201,38 +201,24 @@ const drawHaloText = (ctx: CanvasRenderingContext2D, { text, x, y, font, color }
   ctx.fillText(text, x, y)
 }
 
-const drawLabel = (chart: Chart, marker: ExtremeMarker) => {
-  const { ctx, chartArea } = chart
-  ctx.font = amountFont
-  const width = ctx.measureText(marker.amount).width
-  const x = Math.min(Math.max(marker.x - width / 2, chartArea.left), chartArea.right - width)
-  const y = marker.y + marker.direction * LABEL_OFFSET
+const drawLabel = (ctx: CanvasRenderingContext2D, marker: ExtremeMarker) => {
+  const { amount: text, left: x, direction } = marker
+  const y = marker.y + direction * LABEL_OFFSET
   ctx.textAlign = 'left'
-  ctx.textBaseline = marker.direction === ABOVE ? 'bottom' : 'top'
-  drawHaloText(ctx, { text: marker.amount, x, y, font: amountFont, color: chartTheme.value.ink })
+  ctx.textBaseline = direction === ABOVE ? 'bottom' : 'top'
+  drawHaloText(ctx, { text, x, y, color: chartTheme.value.ink })
 }
 
 export const rangeExtremes: Plugin = {
   id: 'rangeExtremes',
   afterDatasetsDraw(chart) {
     const { ctx } = chart
-    const { datasets } = chart.data
-    const datasetIndex = datasets.findIndex(
-      (dataset, index) => extremesOf(dataset) && chart.isDatasetVisible(index)
-    )
-    const extremes = extremesOf(datasets[datasetIndex])
-    if (!extremes) return
-    const color = String(datasets[datasetIndex].borderColor)
     const hovered = chart.tooltip?.getActiveElements()[0]?.index
-    const markers = [
-      markerAt(chart, datasetIndex, extremes.high, ABOVE),
-      markerAt(chart, datasetIndex, extremes.low, BELOW),
-    ]
     ctx.save()
-    markers.forEach(marker => {
+    markersOf(chart).forEach(marker => {
       drawTick(ctx, marker)
-      if (marker.index !== hovered) drawDot(ctx, marker, color)
-      drawLabel(chart, marker)
+      if (marker.index !== hovered) drawDot(ctx, marker, marker.color)
+      drawLabel(ctx, marker)
     })
     ctx.restore()
   },

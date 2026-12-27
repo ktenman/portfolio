@@ -15,9 +15,10 @@ const FRAME: ChartFrame = {
   right: 405,
   top: 20,
   bottom: 220,
+  low: 0,
+  high: 100,
   axisY: 254.6,
   legendY: 276,
-  legendLeft: 50,
   legendRight: 196,
   xs: [40, 405],
   dates: ['2025-11-08', TODAY],
@@ -25,7 +26,7 @@ const FRAME: ChartFrame = {
 
 const WIDE: ChartFrame = { ...FRAME, width: 1500, right: 1500, xs: [40, 1500] }
 
-const PHONE: ChartFrame = { ...FRAME, width: 342, right: 300, legendRight: 300, xs: [40, 300] }
+const PHONE: ChartFrame = { ...FRAME, width: 342, right: 300, legendRight: 340, xs: [40, 300] }
 
 type LayerProps = InstanceType<typeof ChartPeriodLayer>['$props']
 
@@ -118,16 +119,35 @@ describe('ChartPeriodLayer on a wide screen', () => {
     expect(wrapper.find('[data-testid="period-chip"]').text()).toBe('1 Dec 2025')
   })
 
-  it('should split chips whose edges are closer than 96 px', () => {
-    const chips = mountLayer({ period: SUMMER }).findAll('[data-testid="period-chip"]')
+  it('should join the dates of edges closer than 116 px in one label', () => {
+    const period = { from: '2025-11-08', to: '2026-03-03' }
+    const labels = mountLayer({ period }).findAll('[data-testid="period-labels"]')
 
-    expect(chips.map(chip => chip.attributes('data-side'))).toEqual(['left', 'right'])
+    expect(labels.map(label => label.findAll('[data-testid="period-chip"]').length)).toEqual([2])
   })
 
-  it('should centre chips on edges that are far apart', () => {
-    const chips = mountLayer({ frame: WIDE, period: SUMMER }).findAll('[data-testid="period-chip"]')
+  it('should centre a joined label between the edges', () => {
+    const [from, to] = mountLayer({ period: SUMMER })
+      .findAll('[role="slider"]')
+      .map(({ element }) => parseFloat((element as HTMLElement).style.left))
+    const label = mountLayer({ period: SUMMER }).get('[data-testid="period-labels"]')
+    const x = parseFloat((label.element as HTMLElement).style.getPropertyValue('--x'))
 
-    expect(chips.map(chip => chip.attributes('data-side'))).toEqual(['centre', 'centre'])
+    expect(x).toBeCloseTo((from + to) / 2)
+  })
+
+  it('should date edges that are far apart on their own', () => {
+    const labels = mountLayer({ frame: WIDE, period: SUMMER }).findAll(
+      '[data-testid="period-labels"]'
+    )
+
+    expect(labels.map(label => label.text())).toEqual(['24 Jun', '10 Sep'])
+  })
+
+  it('should date a period of one day once', () => {
+    const wrapper = mountLayer({ period: { from: '2026-06-24', to: '2026-06-24' }, drag: 'new' })
+
+    expect(wrapper.findAll('[data-testid="period-chip"]')).toHaveLength(1)
   })
 
   it('should hold back the grips while a period is being drawn', () => {
@@ -221,16 +241,23 @@ describe('ChartPeriodLayer on a wide screen', () => {
     expect(lastLegend(mountLayer({ period: SUMMER }))).toEqual([false])
   })
 
-  it('should line the legend-row actions up with the right edge of the plot', () => {
-    expect(mountLayer({ period: SUMMER }).get('.aside').attributes('style')).toContain(
-      'right: 55px'
-    )
+  it('should line the legend-row actions up with the right edge of the chart', () => {
+    expect(mountLayer({ period: SUMMER }).get('.aside').attributes('style')).toContain('right: 0')
+  })
+
+  it.each([
+    ['show the hint in the room beside the plot', 430, false],
+    ['hide a hint that would run into the legend', 460, true],
+  ])('should %s', (_, legendRight, unfit) => {
+    const wrapper = mountLayer({ frame: { ...FRAME, legendRight } })
+
+    expect(wrapper.get('.aside').classes('unfit')).toBe(unfit)
   })
 })
 
 describe('ChartPeriodLayer on a phone', () => {
-  it('should invite a hold while no period is drawn', () => {
-    expect(textOf(mountLayer({ compact: true }))).toContain('Hold, then slide')
+  it('should stay quiet while no period is drawn', () => {
+    expect(mountLayer({ compact: true }).find('.aside').exists()).toBe(false)
   })
 
   it('should ask for a slide while the held period is shorter than two days', () => {
@@ -249,28 +276,10 @@ describe('ChartPeriodLayer on a phone', () => {
     expect(textOf(wrapper)).toContain('Lift, then drag the edges')
   })
 
-  it('should start the drawn-period actions where the legend starts', () => {
-    const wrapper = mountLayer({ compact: true, period: SUMMER })
+  it('should keep the legend beside a drawn period', () => {
+    const wrapper = mountLayer({ compact: true, frame: PHONE, period: SUMMER })
 
-    expect(wrapper.get('.aside').attributes('style')).toContain('left: 50px')
-  })
-
-  it('should let the legend give way to a drawn period', () => {
-    const wrapper = mountLayer({ compact: true, period: SUMMER })
-
-    expect(lastLegend(wrapper)).toEqual([true])
-  })
-
-  it('should hold the legend-row actions 8 px inside the right edge of the chart', () => {
-    const wrapper = mountLayer({ compact: true, period: SUMMER })
-
-    expect(wrapper.get('.aside').attributes('style')).toContain('right: 8px')
-  })
-
-  it('should keep the hold hint where it fits short of the right edge of the chart', () => {
-    expect(mountLayer({ compact: true, frame: PHONE }).get('.aside').classes()).not.toContain(
-      'unfit'
-    )
+    expect(lastLegend(wrapper)).toEqual([false])
   })
 
   it('should keep the legend beside the way back from a zoom', () => {

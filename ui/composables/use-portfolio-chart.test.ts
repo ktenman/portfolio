@@ -81,6 +81,36 @@ describe('usePortfolioChart', () => {
     expect(processedChartData.value?.earningsValues).toEqual([120, 150, 140])
   })
 
+  it('should leave out what was earned since the first shown day', () => {
+    const { processedChartData } = usePortfolioChart(ref(mockSummaries))
+
+    expect(processedChartData.value?.withoutEarnings).toEqual([10000, 10000, 10500])
+  })
+
+  it.each([
+    ['nothing before the close the range opened with', 1000, [9700, 10000, 9800, 10000]],
+    ['the first hours of a range that opened before the first buy', 0, [9000, 9000, 9000, 9000]],
+  ])('should count as earned %s', (_, openingProfit, withoutEarnings) => {
+    const points = [
+      ['2022-12-31T23:00:00Z', 9700, 700],
+      ['2023-01-01', 10000, 1000],
+      ['2023-01-01T09:00:00Z', 9800, 800],
+      ['2023-01-02T09:00:00Z', 10050, 1050],
+    ] as const
+    const summaries = points.map(([date, totalValue, totalProfit]) =>
+      createPortfolioSummaryDto({ date, totalValue, totalProfit })
+    )
+    const { processedChartData } = usePortfolioChart(ref(summaries), () => openingProfit)
+
+    expect(processedChartData.value?.withoutEarnings).toEqual(withoutEarnings)
+  })
+
+  it('should leave out everything earned since the range opened', () => {
+    const { processedChartData } = usePortfolioChart(ref(mockSummaries), () => 250)
+
+    expect(processedChartData.value?.withoutEarnings).toEqual([9250, 9250, 9750])
+  })
+
   it('should sort summaries chronologically', () => {
     const unsortedSummaries = ref([mockSummaries[2], mockSummaries[0], mockSummaries[1]])
     const { processedChartData } = usePortfolioChart(unsortedSummaries)

@@ -8,7 +8,7 @@ export const STORAGE_KEYS = {
   SELECTED_SUMMARY_PLATFORMS: 'portfolio_selected_summary_platforms',
   SUMMARY_CHART_RANGE: 'portfolio_summary_chart_range',
   SUMMARY_CHART_MODE: 'portfolio_summary_chart_mode',
-  SUMMARY_CHART_HIDDEN: 'portfolio_summary_chart_hidden',
+  SUMMARY_CHART_HIDDEN: 'portfolio_summary_chart_hidden_lines',
   SUMMARY_CALENDAR_DAY: 'portfolio_summary_calendar_day',
   SUMMARY_INTERVAL: 'portfolio_summary_interval',
   PRICE_CHANGE_PERIOD: 'portfolio_price_change_period',

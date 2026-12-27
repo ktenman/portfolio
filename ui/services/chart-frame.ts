@@ -9,13 +9,16 @@ export interface ChartFrame {
   right: number
   top: number
   bottom: number
+  low: number
+  high: number
   axisY: number
   legendY: number
-  legendLeft: number
   legendRight: number
   xs: number[]
   dates: string[]
 }
+
+export const MARKS_WIDTH = 124
 
 interface HitBox {
   left: number
@@ -46,6 +49,11 @@ export function xOfDate({ xs, dates }: ChartFrame, date: string): number {
   return xs[index] + share * (xs[index + 1] - xs[index])
 }
 
+export function yOfAmount({ low, high, top, bottom }: ChartFrame, amount: number): number {
+  const share = Math.min(Math.max((amount - low) / (high - low), 0), 1)
+  return bottom - share * (bottom - top)
+}
+
 const axisLabelY = (scale: Scale<CartesianScaleOptions>): number => {
   const { grid, ticks } = scale.options
   const tickLength = grid.drawTicks ? (grid.tickLength ?? 0) : 0
@@ -56,11 +64,10 @@ const axisLabelY = (scale: Scale<CartesianScaleOptions>): number => {
 const legendRow = (chart: Chart) => {
   const boxes = (chart.legend as { legendHitBoxes?: HitBox[] } | undefined)?.legendHitBoxes ?? []
   const [first] = boxes
-  if (!first) return { legendY: chart.height, legendLeft: 0, legendRight: 0 }
+  if (!first) return { legendY: chart.height, legendRight: 0 }
   const row = boxes.filter(box => box.top === first.top)
   return {
     legendY: first.top + first.height / 2,
-    legendLeft: Math.min(...row.map(box => box.left)),
     legendRight: Math.max(...row.map(box => box.left + box.width)),
   }
 }
@@ -75,6 +82,8 @@ export function readFrame(chart: Chart, dates: string[]): ChartFrame | null {
     right: area.right,
     top: area.top,
     bottom: area.bottom,
+    low: chart.scales.y.min,
+    high: chart.scales.y.max,
     axisY: axisLabelY(scale),
     ...legendRow(chart),
     xs: dates.map((_, index) => scale.getPixelForValue(index)),

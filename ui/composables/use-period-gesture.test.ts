@@ -13,9 +13,10 @@ const FRAME: ChartFrame = {
   right: 360,
   top: 20,
   bottom: 220,
+  low: 0,
+  high: 100,
   axisY: 254.6,
   legendY: 276,
-  legendLeft: 50,
   legendRight: 196,
   xs: [40, 360],
   dates: ['2026-01-01', '2026-01-21'],
@@ -180,6 +181,14 @@ describe('usePeriodGesture with a mouse', () => {
     expect(period.value).toEqual(days(10, 15))
   })
 
+  it('should ignore a mouse press beside the plot', async () => {
+    const { root, period } = await mountGesture()
+    pointer(root, 'pointerdown', FRAME.left - 10)
+    pointer(root, 'pointermove', dayX(5))
+
+    expect(period.value).toBeNull()
+  })
+
   it('should ignore every press while selection is off', async () => {
     const { root, period } = await mountGesture({ enabled: false })
     mouseDrag(root, dayX(2), dayX(10))
@@ -314,6 +323,17 @@ describe('usePeriodGesture with a finger', () => {
     vi.advanceTimersByTime(350)
 
     expect(period.value).toEqual(days(5, 5))
+  })
+
+  it.each([
+    ['first', FRAME.left - 14, days(0, 0)],
+    ['last', FRAME.right + 14, days(20, 20)],
+  ])('should start on the %s day when a finger holds the edge beside it', async (_, x, held) => {
+    const { root, period } = await mountGesture()
+    touch(root, 'pointerdown', x)
+    vi.advanceTimersByTime(350)
+
+    expect(period.value).toEqual(held)
   })
 
   it('should not start a period before the hold completes', async () => {

@@ -253,6 +253,7 @@ export const fakeChart = (overrides: Record<string, unknown> = {}) =>
         },
         getPixelForValue: (index: number) => 40 + index * 160,
       },
+      y: { min: 1000, max: 2000 },
     },
     legend: {
       legendHitBoxes: [

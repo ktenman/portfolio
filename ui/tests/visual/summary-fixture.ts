@@ -246,6 +246,8 @@ export const TODAY_SUMMARY: PortfolioSummaryDto = {
 const RANGE_CHANGE = {
   changeAmount: 13726.45,
   changePercent: 8.4,
+  addedAmount: 31800,
+  openingProfit: 9260.28,
 }
 
 const PLATFORMS = [

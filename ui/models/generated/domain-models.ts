@@ -118,6 +118,8 @@ export interface AnnualWindowsDto {
 export interface RangeChangeDto {
     changeAmount: number;
     changePercent: number;
+    addedAmount: number;
+    openingProfit: number;
 }
 
 export interface IntradaySummaryPointDto extends Serializable {

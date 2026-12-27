@@ -162,6 +162,49 @@ class PortfolioRangeChangeServiceTest {
     expect(service.calculate(TimeRange.FIVE_YEARS, platforms).changeAmount).toEqualNumerically(BigDecimal("818.96"))
   }
 
+  @Test
+  fun `should report the money added since the range opened apart from the profit`() {
+    givenOpeningYear()
+
+    expect(service.calculate(TimeRange.ONE_YEAR, null).addedAmount).toEqualNumerically(BigDecimal("17713.94"))
+  }
+
+  @Test
+  fun `should count everything paid in when the range opens before the first recorded day`() {
+    givenCurrentSummary()
+
+    expect(service.calculate(TimeRange.MAX, null).addedAmount).toEqualNumerically(BigDecimal("23713.94"))
+  }
+
+  @Test
+  fun `should report money taken out as a negative added amount`() {
+    givenOpeningYear()
+    givenCurrentSummary(BigDecimal("4000.00"))
+
+    expect(service.calculate(TimeRange.ONE_YEAR, null).addedAmount).toEqualNumerically(BigDecimal("-2818.96"))
+  }
+
+  @Test
+  fun `should round the money added to cents`() {
+    givenCurrentSummary(BigDecimal("24532.904321"))
+
+    expect(service.calculate(TimeRange.MAX, null).addedAmount).toEqualNumerically(BigDecimal("23713.94"))
+  }
+
+  @Test
+  fun `should report the profit the range opened with`() {
+    givenOpeningYear()
+
+    expect(service.calculate(TimeRange.ONE_YEAR, null).openingProfit).toEqualNumerically(BigDecimal("-102.79"))
+  }
+
+  @Test
+  fun `should open from zero profit when the range starts before the first recorded day`() {
+    givenCurrentSummary()
+
+    expect(service.calculate(TimeRange.MAX, null).openingProfit).toEqualNumerically(BigDecimal.ZERO)
+  }
+
   private fun givenTransactions(vararg transactions: PortfolioTransaction) {
     every { transactionService.getAllTransactions(any<List<String>>()) } returns transactions.toList()
   }

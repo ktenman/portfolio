@@ -114,12 +114,21 @@ describe('periodChange', () => {
     )
   })
 
+  it('should count the rest of the rise as money added', () => {
+    expect(periodChange(days, { from: '2026-01-01', to: '2026-01-03' }).added).toBe(350)
+  })
+
+  it('should count money taken out as a negative amount', () => {
+    expect(periodChange(days, { from: '2026-01-02', to: '2026-01-03' }).added).toBe(-200)
+  })
+
   it('should read a day with no summary from the day before it', () => {
     const gap = [day('2026-01-01', 1000, 100), day('2026-01-03', 1100, 200)]
 
     expect(periodChange(gap, { from: '2026-01-02', to: '2026-01-03' })).toEqual({
       amount: 100,
       percent: 10,
+      added: 0,
     })
   })
 

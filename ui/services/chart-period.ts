@@ -89,14 +89,18 @@ const lastOnOrBefore = (summaries: PeriodSummary[], date: string): number => {
 export function periodChange(
   summaries: PeriodSummary[],
   period: ChartPeriod
-): { amount: number; percent: number } {
+): { amount: number; percent: number; added: number } {
   const first = Math.max(lastOnOrBefore(summaries, period.from), 0)
   const last = lastOnOrBefore(summaries, period.to)
-  if (last < 0) return { amount: 0, percent: 0 }
+  if (last < 0) return { amount: 0, percent: 0, added: 0 }
   const opening = summaries[first]
   const amount = summaries[last].totalProfit - opening.totalProfit
   const capital = opening.totalValue + netBuys(summaries.slice(first, last + 1))
-  return { amount, percent: capital > 0 ? (amount / capital) * 100 : 0 }
+  return {
+    amount,
+    percent: capital > 0 ? (amount / capital) * 100 : 0,
+    added: summaries[last].totalValue - opening.totalValue - amount,
+  }
 }
 
 export function moveEdge(
