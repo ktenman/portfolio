@@ -11,7 +11,7 @@ import {
   portfolioSummaryService,
   transactionsService,
 } from '../../services/api'
-import { createInstrumentDto, mockPlatforms } from '../../tests/fixtures'
+import { createInstrumentDto, createRangeChangeDto, mockPlatforms } from '../../tests/fixtures'
 import { setPlatformDisplayNames } from '../../utils/platform-utils'
 
 setPlatformDisplayNames(mockPlatforms)
@@ -137,12 +137,7 @@ export const setupInstrumentsViewMocks = () => {
       'TRADING212',
       'TREZOR',
     ])
-    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
-      changeAmount: 0,
-      changePercent: 0,
-      addedAmount: 0,
-      openingProfit: 0,
-    })
+    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue(createRangeChangeDto())
   })
 }
 

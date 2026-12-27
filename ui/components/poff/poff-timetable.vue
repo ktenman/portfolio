@@ -98,7 +98,7 @@ import { computed, nextTick, ref, useTemplateRef, watch } from 'vue'
 import { onKeyStroke, useIntervalFn, useMediaQuery, useNow } from '@vueuse/core'
 import { usePoffCatalogue } from '../../composables/use-poff-catalogue'
 import { usePoffFilters } from '../../composables/use-poff-filters'
-import { formatWeekdayDate } from '../../utils/iso-dates'
+import { formatWeekdayDate, tallinnDay } from '../../utils/iso-dates'
 import { count } from '../../utils/formatters'
 import {
   LABEL,
@@ -106,7 +106,6 @@ import {
   defaultDay,
   festivalDays,
   splitStarted,
-  tallinnDay,
   timetable,
   timetableSummary,
 } from '../../utils/poff'

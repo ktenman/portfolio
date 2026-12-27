@@ -1,7 +1,7 @@
 import type { RouteLocationResolved } from 'vue-router'
 import type { ImdbRating, PoffFilm } from '../models/generated/domain-models'
-import { WEEKDAYS, mondayIndex } from './iso-dates'
-import { clock, tallinnDay } from './poff'
+import { WEEKDAYS, mondayIndex, tallinnDay } from './iso-dates'
+import { clock } from './poff'
 
 const MAIN = ['Director', 'Screenwriter', 'Cinematographer', 'Composer', 'Cast']
 const BACK: Record<string, string> = { Poff: 'Back to timetable', PoffFilms: 'Back to films' }

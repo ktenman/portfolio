@@ -1,26 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { enableAutoUnmount, mount } from '@vue/test-utils'
-import type { ChartFrame } from '../services/chart-frame'
+import { readFrame } from '../services/chart-frame'
 import type { ChartPeriod } from '../services/chart-period'
+import { fakeChart } from '../tests/fixtures'
 import { usePeriodGesture } from './use-period-gesture'
 
 enableAutoUnmount(afterEach)
 
-const FRAME: ChartFrame = {
-  width: 400,
-  left: 40,
-  right: 360,
-  top: 20,
-  bottom: 220,
-  low: 0,
-  high: 100,
-  axisY: 254.6,
-  legendY: 276,
-  legendRight: 196,
-  xs: [40, 360],
-  dates: ['2026-01-01', '2026-01-21'],
-}
+const FRAME = { ...readFrame(fakeChart(), ['2026-01-01', '2026-01-21'])!, xs: [40, 360] }
 
 const DAY_WIDTH = 16
 const PLOT_Y = 100

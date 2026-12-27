@@ -5,7 +5,7 @@ import { enableAutoUnmount, flushPromises } from '@vue/test-utils'
 import { usePortfolioSummaryQuery } from './use-portfolio-summary-query'
 import { portfolioSummaryService } from '../services/api'
 import { deferred, renderWithProviders } from '../tests/test-utils'
-import { createCalendarRow as row } from '../tests/fixtures'
+import { createCalendarRow as row, createRangeChangeDto } from '../tests/fixtures'
 import type { PortfolioSummaryDto } from '../models/generated/domain-models'
 
 vi.mock('../services/api')
@@ -63,12 +63,7 @@ describe('usePortfolioSummaryQuery monthly rows', () => {
       number: 0,
     })
     vi.mocked(portfolioSummaryService.getCurrent).mockResolvedValue(row('2025-12-02', 40))
-    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
-      changeAmount: 0,
-      changePercent: 0,
-      addedAmount: 0,
-      openingProfit: 0,
-    })
+    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue(createRangeChangeDto())
     vi.mocked(portfolioSummaryService.getBenchmark).mockResolvedValue([])
     vi.mocked(portfolioSummaryService.getIntraday).mockResolvedValue([])
     history.mockReset().mockResolvedValue(MAX_ROWS)

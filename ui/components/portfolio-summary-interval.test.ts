@@ -9,6 +9,7 @@ import { portfolioSummaryService, transactionsService } from '../services/api'
 import { toasts } from '../composables/use-toast'
 import { STORAGE_KEYS } from '../constants'
 import { deferred } from '../tests/test-utils'
+import { createRangeChangeDto } from '../tests/fixtures'
 import { SERIES_RESPONSE, TODAY_SUMMARY } from '../tests/visual/summary-fixture'
 import type { PortfolioSummaryDto } from '../models/generated/domain-models'
 
@@ -134,12 +135,7 @@ describe('PortfolioSummary interval', () => {
     vi.clearAllMocks()
     vi.mocked(portfolioSummaryService.getHistorical).mockResolvedValue(historicalPage(1))
     vi.mocked(portfolioSummaryService.getCurrent).mockResolvedValue(TODAY_SUMMARY)
-    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
-      changeAmount: 0,
-      changePercent: 0,
-      addedAmount: 0,
-      openingProfit: 0,
-    })
+    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue(createRangeChangeDto())
     vi.mocked(portfolioSummaryService.getBenchmark).mockResolvedValue([])
     vi.mocked(portfolioSummaryService.getIntraday).mockResolvedValue([])
     vi.mocked(transactionsService.getPlatforms).mockResolvedValue(PLATFORMS)

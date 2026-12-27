@@ -16,8 +16,15 @@ import {
   mondayOfWeek,
   monthName,
   monthsBefore,
+  tallinnDay,
   weeksInYear,
 } from './iso-dates'
+
+describe('tallinnDay', () => {
+  it('places an instant at half past midnight on its Tallinn day', () => {
+    expect(tallinnDay('2026-11-08T22:30:00Z')).toBe('2026-11-09')
+  })
+})
 
 describe('addDays', () => {
   it.each([

@@ -5,6 +5,7 @@ import {
   TransactionResponseDto,
   PortfolioSummaryDto,
   ProviderName,
+  RangeChangeDto,
   Platform,
   TransactionType,
 } from '../models/generated/domain-models'
@@ -125,6 +126,14 @@ export const createPortfolioSummaryDto = (
   earningsPerMonth: 300,
   totalProfitChange24h: null,
   totalProfitChange24hPercent: null,
+  ...overrides,
+})
+
+export const createRangeChangeDto = (overrides?: Partial<RangeChangeDto>): RangeChangeDto => ({
+  changeAmount: 0,
+  changePercent: 0,
+  addedAmount: 0,
+  openingProfit: 0,
   ...overrides,
 })
 

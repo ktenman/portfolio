@@ -10,7 +10,7 @@ import type {
   PortfolioSummaryDto,
 } from '../models/generated/domain-models'
 import type { Page } from '../models/page'
-import { createPortfolioSummaryDto } from '../tests/fixtures'
+import { createPortfolioSummaryDto, createRangeChangeDto } from '../tests/fixtures'
 import { BenchmarkIndex, TimeRange } from '../models/generated/domain-models'
 
 vi.mock('../services/api')
@@ -74,12 +74,7 @@ describe('usePortfolioSummaryQuery', () => {
     vi.mocked(portfolioSummaryService.getHistorical).mockResolvedValue(mockPage)
     vi.mocked(portfolioSummaryService.getCurrent).mockResolvedValue(mockCurrentSummary)
     vi.mocked(portfolioSummaryService.getSeries).mockResolvedValue(mockHistoricalSummaries)
-    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue({
-      changeAmount: 250,
-      changePercent: 1.25,
-      addedAmount: 0,
-      openingProfit: 0,
-    })
+    vi.mocked(portfolioSummaryService.getRangeChange).mockResolvedValue(createRangeChangeDto())
     vi.mocked(portfolioSummaryService.getBenchmark).mockResolvedValue([])
     vi.mocked(portfolioSummaryService.getIntraday).mockResolvedValue([])
   })
@@ -469,6 +464,37 @@ describe('usePortfolioSummaryQuery', () => {
       )
     })
 
+    it('should ask for the chart series again when the day changes', async () => {
+      const { queryClient } = setupQuery(undefined, ref(TimeRange.ONE_DAY))
+      await flushPromises()
+      vi.mocked(portfolioSummaryService.getSeries).mockClear()
+      vi.mocked(portfolioSummaryService.getCurrent).mockResolvedValue({
+        ...mockCurrentSummary,
+        date: '2024-01-01',
+      })
+
+      await queryClient.invalidateQueries({ queryKey: ['portfolio-summary', 'current'] })
+      await flushPromises()
+
+      expect(portfolioSummaryService.getSeries).toHaveBeenCalledWith('1D', undefined)
+    })
+
+    it('should keep the last figures until the series of other platforms arrives', async () => {
+      const platforms = ref(['LHV'])
+      const { queryResult } = setupQuery(platforms)
+      await flushPromises()
+      const last = queryResult.performanceSummaries.value
+      vi.mocked(portfolioSummaryService.getSeries).mockReturnValue(new Promise(() => {}))
+      vi.mocked(portfolioSummaryService.getCurrent).mockResolvedValue({
+        ...mockCurrentSummary,
+        totalValue: 5,
+      })
+      platforms.value = ['TREZOR']
+      await flushPromises()
+
+      expect(queryResult.performanceSummaries.value).toEqual(last)
+    })
+
     it('should tag the range change with the range it belongs to', async () => {
       const range = ref(TimeRange.ONE_YEAR)
       const { queryResult } = setupQuery(undefined, range)
@@ -524,14 +550,10 @@ describe('usePortfolioSummaryQuery', () => {
             : [{ date: '2023-12-29', price: 88.2 }]
         )
       )
-      const range = ref(TimeRange.ONE_YEAR)
-      const { queryResult } = setupQuery(undefined, range)
-      queryResult.loadBenchmarks()
+      localStorage.setItem(STORAGE_KEYS.SUMMARY_CHART_MODE, 'sp500,vwce')
+      const { queryResult } = setupQuery(undefined, ref(TimeRange.ONE_YEAR))
 
-      await vi.waitFor(() => expect(queryResult.benchmarks.value[0].points).toHaveLength(1), {
-        timeout: 5000,
-      })
-      await vi.waitFor(() => expect(queryResult.benchmarks.value[1].points).toHaveLength(1), {
+      await vi.waitFor(() => expect(queryResult.benchmarks.value).toHaveLength(2), {
         timeout: 5000,
       })
 
@@ -540,6 +562,17 @@ describe('usePortfolioSummaryQuery', () => {
       expect(vwce.points[0].price).toBe(88.2)
       expect(portfolioSummaryService.getBenchmark).toHaveBeenCalledWith('1Y', BenchmarkIndex.SP500)
       expect(portfolioSummaryService.getBenchmark).toHaveBeenCalledWith('1Y', BenchmarkIndex.VWCE)
+    })
+
+    it('should leave out a benchmark that is loaded but not selected', async () => {
+      vi.mocked(portfolioSummaryService.getBenchmark).mockResolvedValue([
+        { date: '2023-12-29', price: 101.5 },
+      ])
+      localStorage.setItem(STORAGE_KEYS.SUMMARY_CHART_MODE, 'vwce')
+      const { queryResult } = setupQuery()
+      await flushPromises()
+
+      expect(queryResult.benchmarks.value.map(({ key }) => key)).toEqual(['vwce'])
     })
 
     it('should fetch benchmark series while only a subset of platforms is selected', async () => {

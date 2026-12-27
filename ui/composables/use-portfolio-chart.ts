@@ -9,6 +9,7 @@ import {
 import { buildPerformanceSeries } from '../services/benchmark-comparison'
 import { sortSummariesByDateAsc } from '../services/summary-aggregator'
 import { CHART_COLORS } from '../constants/chart-colors'
+import { tallinnDay } from '../utils/iso-dates'
 import { useSetting } from './use-setting'
 
 export const BENCHMARKS = [
@@ -77,18 +78,19 @@ export function usePortfolioChart(
   summaries: Ref<ChartSummary[]>,
   openingProfit?: () => number | undefined
 ) {
+  const chronological = computed(() => sortSummariesByDateAsc(summaries.value))
+  const openedWith = computed(() => openingProfit?.() ?? chronological.value[0].totalProfit)
+
   const processedChartData = computed<ChartDataPoint | null>(() => {
     if (summaries.value.length === 0) return null
 
-    const chronologicalSummaries = sortSummariesByDateAsc(summaries.value)
-
-    const sampledData = pick(chronologicalSummaries, sampleIndices(chronologicalSummaries))
+    const sampledData = pick(chronological.value, sampleIndices(chronological.value))
     const totalValues = sampledData.map(item => item.totalValue)
     const profitValues = sampledData.map(item => item.totalProfit)
-    const opening = openingProfit?.() ?? profitValues[0]
-    const firstDay = chronologicalSummaries.find(({ date }) => !date.includes('T'))
+    const opening = openedWith.value
+    const first = chronological.value.find(({ date }) => !date.includes('T'))
     const earned = ({ date, totalProfit }: ChartSummary) =>
-      opening === firstDay?.totalProfit && date < `${firstDay.date}T24` ? 0 : totalProfit - opening
+      opening === first?.totalProfit && tallinnDay(date) <= first.date ? 0 : totalProfit - opening
 
     return {
       labels: sampledData.map(item => item.date),

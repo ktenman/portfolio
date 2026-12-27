@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { TimeRange } from '../../models/generated/domain-models'
+import { createRangeChangeDto } from '../../tests/fixtures'
 import { createWrapper, createWrapperWithInstrument } from './instrument-table-fixture'
 
 vi.mock('../shared/data-table.vue', async () => ({
@@ -69,11 +70,11 @@ describe('InstrumentTable', () => {
   describe('period totals', () => {
     const switchToLongerPeriod = async () => {
       const wrapper = createWrapper({
-        rangeChange: { changeAmount: 100, changePercent: 1, addedAmount: 0, openingProfit: 0 },
+        rangeChange: createRangeChangeDto({ changeAmount: 100, changePercent: 1 }),
       })
       await wrapper.setProps({
         selectedPeriod: TimeRange.ONE_YEAR,
-        rangeChange: { changeAmount: 5000, changePercent: 40, addedAmount: 0, openingProfit: 0 },
+        rangeChange: createRangeChangeDto({ changeAmount: 5000, changePercent: 40 }),
       })
       return wrapper.find('.total-price-change-item .total-value')
     }
@@ -81,14 +82,7 @@ describe('InstrumentTable', () => {
     it('should report the portfolio range change instead of the sum of the rows', () => {
       const wrapper = createWrapperWithInstrument(
         { priceChangeAmount: 689.62 },
-        {
-          rangeChange: {
-            changeAmount: 11862.06,
-            changePercent: 20.29,
-            addedAmount: 0,
-            openingProfit: 0,
-          },
-        }
+        { rangeChange: createRangeChangeDto({ changeAmount: 11862.06, changePercent: 20.29 }) }
       )
       const change = wrapper.find('.total-price-change-item .total-value')
 

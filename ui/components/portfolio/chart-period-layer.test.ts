@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { enableAutoUnmount, mount, type VueWrapper } from '@vue/test-utils'
-import type { ChartFrame } from '../../services/chart-frame'
+import { readFrame, type ChartFrame } from '../../services/chart-frame'
 import type { ChartPeriod } from '../../services/chart-period'
+import { fakeChart } from '../../tests/fixtures'
 import ChartPeriodLayer from './chart-period-layer.vue'
 
 enableAutoUnmount(afterEach)
@@ -10,18 +11,10 @@ const TODAY = '2026-11-08'
 const SUMMER: ChartPeriod = { from: '2026-06-24', to: '2026-09-10' }
 
 const FRAME: ChartFrame = {
+  ...readFrame(fakeChart(), ['2025-11-08', TODAY])!,
   width: 460,
-  left: 40,
   right: 405,
-  top: 20,
-  bottom: 220,
-  low: 0,
-  high: 100,
-  axisY: 254.6,
-  legendY: 276,
-  legendRight: 196,
   xs: [40, 405],
-  dates: ['2025-11-08', TODAY],
 }
 
 const WIDE: ChartFrame = { ...FRAME, width: 1500, right: 1500, xs: [40, 1500] }
