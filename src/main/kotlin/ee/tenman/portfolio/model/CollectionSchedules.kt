@@ -13,7 +13,7 @@ object CollectionSchedules {
   const val TRADING212_HOLDINGS_CRON = "0 40 23 * * *"
   const val BLACKROCK_HOLDINGS_CRON = "0 50 23 * * *"
   const val VANGUARD_HOLDINGS_CRON = "0 30 2 * * *"
-  const val TULEVA_HISTORY_CRON = "0 15 5 * * *"
+  const val TULEVA_HISTORY_CRON = "0 35 5,14,16,17,19 * * *"
   const val TULEVA_HOLDINGS_CRON = "0 0 4 * * *"
   const val IMDB_RATINGS_CRON = "0 30 4 * * *"
   const val RADIO_DIGEST_CRON = "0 0 5-9 * * MON"
