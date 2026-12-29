@@ -12,7 +12,7 @@ Kotlin 2.4 / Spring Boot 4.1 backend (Java 25) with a Vue 3.5 + TypeScript singl
 - [Backend reference](src/backend-reference.md): Architecture, component inventory, database schema, external integrations
 - [Native image](src/native-image.md): Building, tracing and deploying the GraalVM backend
 - [Frontend rules](ui/AGENTS.md): Vue 3 + TypeScript standards, composables, Knip unused-code detection, Vitest testing
-- [Proxy rules](cloudflare-bypass-proxy/AGENTS.md): curl-impersonate TLS-fingerprint bypass service used by the Trading212 and Lightyear integrations
+- [Proxy rules](cloudflare-bypass-proxy/AGENTS.md): curl-impersonate TLS-fingerprint bypass service used by the Trading212, Lightyear and Auto24 integrations
 
 ## Architecture
 
