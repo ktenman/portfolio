@@ -4,7 +4,7 @@ Node.js/TypeScript proxy service using curl-impersonate for TLS fingerprint spoo
 
 ## Tech Stack
 
-Express 5, TypeScript 5.9, Vitest 5, ONNX Runtime (captcha model), Cheerio (HTML parsing)
+Express 5, TypeScript 7.0, Vitest 5, ONNX Runtime (captcha model), Cheerio (HTML parsing)
 
 ## Commands
 
