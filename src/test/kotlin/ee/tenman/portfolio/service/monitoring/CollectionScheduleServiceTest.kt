@@ -98,6 +98,21 @@ class CollectionScheduleServiceTest {
     expect(CronExpression.parse(CollectionSchedules.LIGHTYEAR_PRICE_CRON).next(night)).toEqual(LocalDateTime.parse("2026-12-25T08:00:00"))
   }
 
+  @ParameterizedTest
+  @CsvSource(
+    "2026-12-29T05:35:00,2026-12-29T14:35:00",
+    "2026-12-29T14:35:00,2026-12-29T16:35:00",
+    "2026-12-29T16:35:00,2026-12-29T17:35:00",
+    "2026-12-29T17:35:00,2026-12-29T19:35:00",
+    "2026-12-29T19:35:00,2026-12-30T05:35:00",
+  )
+  fun `should check Tuleva prices in the morning, before publication and three times after it`(
+    run: LocalDateTime,
+    next: LocalDateTime,
+  ) {
+    expect(CronExpression.parse(CollectionSchedules.TULEVA_HISTORY_CRON).next(run)).toEqual(next)
+  }
+
   @Test
   fun `should preserve a missed completion deadline while a new run is hung`() {
     val clock = clock("2026-09-25T10:00:00Z")
