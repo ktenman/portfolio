@@ -2,13 +2,15 @@
 
 > Full-stack application for tracking investment portfolios with automated market-price updates and XIRR (money-weighted return) calculations across multiple brokers and asset classes.
 
-Kotlin 2.3 / Spring Boot 4.0 backend (Java 21) with a Vue 3.5 + TypeScript single-page app, backed by PostgreSQL 17 and Redis 8. Scheduled jobs pull prices from external providers (FT, Binance, Trading212, Lightyear); ETF holdings are enriched (sector, country, logos) via AI services. See AGENTS.md for build/test commands and contributor conventions.
+Kotlin 2.4 / Spring Boot 4.1 backend (Java 25) with a Vue 3.5 + TypeScript single-page app, backed by PostgreSQL 17 and Redis 8. Scheduled jobs pull prices from external providers (FT, Binance, Trading212, Lightyear); ETF holdings are enriched (sector, country, logos) via AI services. See AGENTS.md for build/test commands and contributor conventions.
 
 ## Documentation
 
 - [README](README.md): Introduction, key features, technical stack, setup, deployment, monitoring, and security
-- [AGENTS.md](AGENTS.md): Project overview, essential commands, git/commit conventions, and the context map (imports the per-area rules below)
-- [Backend rules](src/AGENTS.md): Kotlin/Spring conventions, clean-architecture enforcement, caching/transaction pitfalls, component inventory, database schema, testing standards (Atrium/MockK/Kotest)
+- [AGENTS.md](AGENTS.md): Project overview, essential commands, git/commit conventions, and the context map (which rule file to read for which area)
+- [Backend rules](src/AGENTS.md): Kotlin/Spring conventions, clean-architecture enforcement, caching/transaction pitfalls, testing standards (Atrium/MockK)
+- [Backend reference](src/backend-reference.md): Architecture, component inventory, database schema, external integrations
+- [Native image](src/native-image.md): Building, tracing and deploying the GraalVM backend
 - [Frontend rules](ui/AGENTS.md): Vue 3 + TypeScript standards, composables, Knip unused-code detection, Vitest testing
 - [Proxy rules](cloudflare-bypass-proxy/AGENTS.md): curl-impersonate TLS-fingerprint bypass service used by the Trading212 and Lightyear integrations
 

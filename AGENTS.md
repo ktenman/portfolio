@@ -8,27 +8,32 @@ Portfolio Management System - full-stack app for tracking investment portfolios 
 
 **Tech Stack:**
 
-- Backend: Kotlin 2.3, Spring Boot 4.0, Java 25
+- Backend: Kotlin 2.4, Spring Boot 4.1, Java 25
 - Frontend: Vue.js 3.5, TypeScript 6.0, Vite 8, Tailwind CSS 4.3 (Node 24)
-- Database: PostgreSQL 17 with Flyway migrations (200+, timestamp-named `VYYYYMMDDHHMM__*.sql`)
+- Database: PostgreSQL 17 with Flyway migrations (timestamp-named `VYYYYMMDDHHMM__*.sql`)
 - Cache: Redis 8 (multi-level caching strategy)
 - Testing: Atrium 1.3 (Kotlin assertions), JUnit 5, MockK, Kotest (property-based), PITest (mutation), Selenide, Vitest
-- Build: Gradle 9.7 with Version Catalogs (libs.versions.toml)
+- Build: Gradle 9.9 with Version Catalogs (libs.versions.toml)
 - Authentication: Custom Klite auth service, a GraalVM native image (https://github.com/ktenman/klite-auth)
 - Infrastructure: Docker, Caddy reverse proxy
 - Additional Services: Google Cloud Vision API
 
 ## Context Map
 
-Detailed per-area rules live in their own files and are imported below, so they all load when starting from the repo root (the way this project is normally used):
+Two rule files always load:
 
-- Backend (Kotlin, Spring, testing, architecture): @src/AGENTS.md
+- Backend (Kotlin, Spring, testing): @src/AGENTS.md
 - Frontend (Vue, TypeScript, Knip): @ui/AGENTS.md
-- Proxy (curl-impersonate, Cloudflare bypass): @cloudflare-bypass-proxy/AGENTS.md
-- Radio worker (Kotlin, FFmpeg, Zipformer): @radio-worker/AGENTS.md
-- Whisper worker (Python, FFmpeg, Whisper), the radio worker's backup: @radio-whisper/AGENTS.md
 
-Each subdirectory also keeps a thin `CLAUDE.md` containing `@AGENTS.md`, so the same rules load when work happens directly inside that subtree.
+The rest do not load by themselves. **Read the matching file in full before you plan, edit or answer in its area**, also when you only reach the area through the shell:
+
+- `radio-worker/AGENTS.md`: `radio-worker/`, the `radio-*` services in Compose, `RADIO_ENABLED`, `RADIO_STATIONS`, backend radio code (`service/radio`, `Station`, `Radio*Job`, `*ScheduleJob`), `plan*.json`, `status.json`, `sounds.json`, `transcript.json`, `heartbeat*.json`, the `RadioBridgeStale` alert, station schedules, recordings, captures and their lag. Never write over a recording, never write MP4 while recording, and place parts by the stream timestamp, never by the clock
+- `radio-whisper/AGENTS.md`: `radio-whisper/`, switching production to the Whisper backup. Never run it beside the Kotlin worker: both would record into the same directories
+- `cloudflare-bypass-proxy/AGENTS.md`: `cloudflare-bypass-proxy/`, curl-impersonate, the captcha model, the Trading212, Lightyear and Auto24 clients that call it. Pass supertest a running server, `request(await listen(app))`, never the app
+- `src/native-image.md`: `nativeCompile`, `-Pnative`, `BACKEND_NATIVE`, reachability metadata, `Missing…RegistrationError`, settings frozen at build time, `src/Dockerfile.native`, a new `@ConditionalOnProperty` or `@FeignClient`, image encoding or decoding, `serialVersionUID`, backend JVM metrics
+- `src/backend-reference.md`: Entities and constraints, migrations, jobs, external integrations, market phase, caching and batch sizes, architecture diagrams
+
+Each subdirectory also keeps a thin `CLAUDE.md` containing `@AGENTS.md`, so its rules load when work happens directly inside that subtree.
 
 Recurring multi-step jobs live as skills in `.claude/skills/` (tracked in git; the rest of `.claude/` is ignored). Check there before improvising a workflow.
 
@@ -86,7 +91,7 @@ npm run test:setup && E2E=true ./gradlew test --info -Pheadless=true
 Auto-generates TypeScript types from Kotlin DTOs to `ui/models/generated/domain-models.ts`.
 
 - **NEVER manually edit** generated file - it's auto-generated
-- **Add new types** to the `classes` list in `build.gradle.kts:174-201`
+- **Add new types** to the `classes` list of the TypeScript generator in `build.gradle.kts`
 - Types auto-regenerate on `./gradlew compileKotlin` or `./gradlew build`
 - Post-processing removes timestamps and unexports DateAsString (for knip compatibility)
 
