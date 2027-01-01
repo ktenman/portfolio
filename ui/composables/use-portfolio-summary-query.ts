@@ -90,6 +90,7 @@ export function usePortfolioSummaryQuery(
   const {
     data: seriesData,
     isPending: isSeriesPending,
+    isLoadingError: isSeriesLoadingError,
     isPlaceholderData: isSeriesStale,
     error: seriesError,
   } = useQuery({
@@ -213,6 +214,7 @@ export function usePortfolioSummaryQuery(
     isLoading,
     isLoadingError,
     isRangeLoading,
+    isSeriesLoadingError,
     isRecalculating: recalculateMutation.isPending,
     error,
     rangeError,

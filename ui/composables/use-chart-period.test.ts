@@ -239,6 +239,19 @@ describe('useChartPeriod', () => {
 })
 
 describe('calendar years', () => {
+  it('counts the first deposit and first-day profit when the portfolio starts during the year', () => {
+    const page = usePage([day('2025-02-01', 1010, 10), day('2025-12-31', 1100, 100)])
+    page.pickYear(2025)
+    expect(page.change.value).toEqual({ amount: 100, percent: 10, added: 1000, phrase: 'in 2025' })
+    expect(datesOf(page.chartSummaries.value)).toEqual(['2025-02-01', '2025-12-31'])
+  })
+
+  it('counts a loss on the only day of a new portfolio', () => {
+    const page = usePage([day('2025-12-31', 950, -50)])
+    page.pickYear(2025)
+    expect(page.change.value).toEqual({ amount: -50, percent: -5, added: 1000, phrase: 'in 2025' })
+  })
+
   it('includes January 1 gains, separates deposits and stops at year end', () => {
     const page = usePage([
       day('2024-12-31', 1000, 100),
