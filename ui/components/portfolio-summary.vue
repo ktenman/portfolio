@@ -116,7 +116,6 @@
         </button>
         <chart-range-filter
           :selected="selectedYear ? TimeRange.MAX : selectedRange"
-          :latest-day="latestDay"
           @year="pickYear"
           :zoom-label="zoomLabel"
           @select="pickRange"
