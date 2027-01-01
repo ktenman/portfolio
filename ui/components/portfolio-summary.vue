@@ -52,7 +52,8 @@
         {{ recalculationMessage }}
       </AlertMessage>
 
-      <header v-if="latestSummary" class="portfolio-headline mb-6 md-down:mb-2.5">
+      <skeleton-loader v-if="selectedYear && isRangeLoading" type="text" :lines="2" class="mb-6" />
+      <header v-else-if="headlineSummary" class="portfolio-headline mb-6 md-down:mb-2.5">
         <h1>
           <span :class="headlineFlashClass">
             <span>{{ headlineAmount[0] }}</span>
@@ -69,7 +70,7 @@
             :range="rangeChange.range"
             :phrase="periodChange?.phrase"
           />
-          <span v-if="staleAsOf" class="headline-asof">as of {{ staleAsOf }}</span>
+          <span v-if="headlineAsOf" class="headline-asof">as of {{ headlineAsOf }}</span>
         </div>
       </header>
 
@@ -271,6 +272,7 @@ const yearHistoryFailed = computed(() => selectedYear.value !== null && isSeries
 
 const {
   period: chartPeriod,
+  yearEndSummary,
   yearOpeningProfit,
   needsYearBack,
   today: latestDay,
@@ -328,23 +330,27 @@ const viewState = computed<ViewState>(() => {
 
 const showRecalculationMessage = computed(() => !!recalculationMessage.value)
 
-const latestSummary = computed(() => reversedSummaries.value[0] ?? null)
+const headlineSummary = computed(() => {
+  if (!selectedYear.value) return reversedSummaries.value[0] ?? null
+  return isRangeLoading.value ? null : yearEndSummary.value
+})
 
 const headlineValue = computed(() =>
-  viewState.value === 'SUCCESS' ? (latestSummary.value?.totalValue ?? null) : null
+  viewState.value === 'SUCCESS' ? (headlineSummary.value?.totalValue ?? null) : null
 )
-const animatedHeadlineValue = useNumberTransition(headlineValue, selectedPlatforms)
-const headlineFlashClass = useFlashOnChange(headlineValue, selectedPlatforms)
+const headlineContext = computed(() => [selectedPlatforms.value, selectedYear.value])
+const animatedHeadlineValue = useNumberTransition(headlineValue, headlineContext)
+const headlineFlashClass = useFlashOnChange(headlineValue, headlineContext)
 const headlineAmount = computed(() =>
   splitCents(formatCurrencyWithSymbol(animatedHeadlineValue.value))
 )
 
 const today = () => formatDateToString(new Date())
 
-const staleAsOf = computed(() => {
-  const date = latestSummary.value?.date
+const headlineAsOf = computed(() => {
+  const date = headlineSummary.value?.date
   if (!date || date === today()) return null
-  return formatDate(date)
+  return formatDate(`${date}T00:00:00`)
 })
 
 const period = computed(() =>

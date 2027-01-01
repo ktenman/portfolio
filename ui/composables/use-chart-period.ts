@@ -123,6 +123,9 @@ export function useChartPeriod(
     change,
     zoomLabel,
     backLabel,
+    yearEndSummary: computed(() =>
+      year.value ? (annual.value[annual.value.length - 1] ?? null) : null
+    ),
     yearOpeningProfit: computed(() => (zoom.value ? undefined : initialBalance.value?.totalProfit)),
     needsYearBack: computed(() =>
       Boolean(year.value && (!view.value || periodDays(view.value) < MIN_PERIOD_DAYS))
