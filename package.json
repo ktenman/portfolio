@@ -62,7 +62,7 @@
     "@vitest/coverage-v8": "^5.0.2",
     "@vitest/ui": "^5.0.5",
     "@vue/test-utils": "^2.6.0",
-    "concurrently": "^10.0.7",
+    "concurrently": "^10.1.0",
     "eslint": "^10.15.0",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.6",
