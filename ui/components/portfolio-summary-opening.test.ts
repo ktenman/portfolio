@@ -60,13 +60,17 @@ const settle = async () => {
 
 const createClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
-const openYear = async (year: number) => {
-  const wrapper = mountPage(createClient())
-  await settle()
+const selectYear = async (wrapper: ReturnType<typeof mountPage>, year: number) => {
   await wrapper.get('[aria-controls="period-picker"]').trigger('click')
   const years = wrapper.findAll('[aria-label="Calendar year"] button')
   await years.find(button => button.text() === String(year))!.trigger('click')
   await settle()
+}
+
+const openYear = async (year: number) => {
+  const wrapper = mountPage(createClient())
+  await settle()
+  await selectYear(wrapper, year)
   return wrapper
 }
 
@@ -102,6 +106,51 @@ describe('PortfolioSummary opening', () => {
     expect(loadChart).toHaveBeenCalledOnce()
   })
 
+  it('shows each year-end balance and restores the current balance on a preset', async () => {
+    const current = { ...TODAY_SUMMARY, date: '2027-01-02', totalValue: 4000 }
+    const closes = [
+      { ...TODAY_SUMMARY, date: '2024-12-31', totalValue: 1000.12 },
+      { ...TODAY_SUMMARY, date: '2025-12-31', totalValue: 2045.78 },
+      { ...TODAY_SUMMARY, date: '2026-12-31', totalValue: 3078.97 },
+    ]
+    vi.mocked(portfolioSummaryService.getCurrent).mockResolvedValue(current)
+    vi.mocked(portfolioSummaryService.getSeries).mockResolvedValue([...closes].reverse())
+    const wrapper = mountPage(createClient())
+    await settle()
+    const balance = () => wrapper.get('.portfolio-headline h1').text()
+    for (const close of closes) {
+      await selectYear(wrapper, Number(close.date.slice(0, 4)))
+      expect(balance()).toBe(formatCurrencyWithSymbol(close.totalValue))
+      expect(wrapper.get('.headline-asof').text()).toBe(`as of 31.12.${close.date.slice(2, 4)}`)
+    }
+    await wrapper.get('[aria-label="Chart period"] button').trigger('click')
+    await settle()
+    expect(balance()).toBe(formatCurrencyWithSymbol(current.totalValue))
+  })
+
+  it('uses the last available day inside the year when December 31 is missing', async () => {
+    const last = { ...TODAY_SUMMARY, date: '2024-12-29', totalValue: 984.65 }
+    vi.mocked(portfolioSummaryService.getSeries).mockResolvedValue([last])
+    const wrapper = await openYear(2024)
+    expect(wrapper.get('.portfolio-headline h1').text()).toBe(
+      formatCurrencyWithSymbol(last.totalValue)
+    )
+    expect(wrapper.get('.headline-asof').text()).toBe('as of 29.12.24')
+    await wrapper.get('[data-testid="period-back"]').trigger('click')
+    await settle()
+    expect(wrapper.get('.portfolio-headline h1').text()).toBe(
+      formatCurrencyWithSymbol(TODAY_SUMMARY.totalValue)
+    )
+  })
+
+  it('does not present the live balance while year history is loading', async () => {
+    vi.mocked(portfolioSummaryService.getSeries).mockImplementation(range =>
+      range === TimeRange.MAX ? unanswered() : Promise.resolve(SERIES_RESPONSE)
+    )
+    const wrapper = await openYear(2025)
+    expect(wrapper.find('.portfolio-headline h1').exists()).toBe(false)
+  })
+
   it('withholds annual returns when the series request fails despite a current balance', async () => {
     vi.mocked(portfolioSummaryService.getSeries).mockImplementation(async range => {
       if (range === TimeRange.MAX) throw new Error('History unavailable')
@@ -109,6 +158,7 @@ describe('PortfolioSummary opening', () => {
     })
     const wrapper = await openYear(2025)
     expect(wrapper.text()).toContain('History unavailable')
+    expect(wrapper.find('.portfolio-headline h1').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('No portfolio data')
     expect(wrapper.find('.range-line').exists()).toBe(false)
     expect(wrapper.findComponent(PortfolioChart).exists()).toBe(false)
@@ -118,6 +168,7 @@ describe('PortfolioSummary opening', () => {
   it('returns to the previous preset from an empty year', async () => {
     const wrapper = await openYear(2026)
     expect(wrapper.text()).toContain('No portfolio data for 2026')
+    expect(wrapper.find('.portfolio-headline h1').exists()).toBe(false)
     await wrapper.get('[data-testid="period-back"]').trigger('click')
     await settle()
     expect(wrapper.get('[aria-controls="period-picker"]').text()).toBe('More')
