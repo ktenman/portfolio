@@ -60,6 +60,16 @@ const settle = async () => {
 
 const createClient = () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
 
+const openYear = async (year: number) => {
+  const wrapper = mountPage(createClient())
+  await settle()
+  await wrapper.get('[aria-controls="period-picker"]').trigger('click')
+  const years = wrapper.findAll('[aria-label="Calendar year"] button')
+  await years.find(button => button.text() === String(year))!.trigger('click')
+  await settle()
+  return wrapper
+}
+
 const revisit = async () => {
   const queryClient = createClient()
   const lastVisit = mountPage(queryClient)
@@ -90,6 +100,36 @@ describe('PortfolioSummary opening', () => {
     await settle()
 
     expect(loadChart).toHaveBeenCalledOnce()
+  })
+
+  it('withholds annual returns when the series request fails despite a current balance', async () => {
+    vi.mocked(portfolioSummaryService.getSeries).mockImplementation(async range => {
+      if (range === TimeRange.MAX) throw new Error('History unavailable')
+      return SERIES_RESPONSE
+    })
+    const wrapper = await openYear(2025)
+    expect(wrapper.text()).toContain('History unavailable')
+    expect(wrapper.text()).not.toContain('No portfolio data')
+    expect(wrapper.find('.range-line').exists()).toBe(false)
+    expect(wrapper.findComponent(PortfolioChart).exists()).toBe(false)
+    expect(wrapper.get('[data-testid="period-back"]').text()).toBe('Back to 1M')
+  })
+
+  it('returns to the previous preset from an empty year', async () => {
+    const wrapper = await openYear(2026)
+    expect(wrapper.text()).toContain('No portfolio data for 2026')
+    await wrapper.get('[data-testid="period-back"]').trigger('click')
+    await settle()
+    expect(wrapper.get('[aria-controls="period-picker"]').text()).toBe('More')
+    expect(wrapper.findComponent(PortfolioChart).exists()).toBe(true)
+  })
+
+  it('shows first-day earnings and Back when the year is too short to zoom', async () => {
+    vi.mocked(portfolioSummaryService.getSeries).mockResolvedValue([])
+    const wrapper = await openYear(2025)
+    const { withoutEarnings } = wrapper.getComponent(PortfolioChart).props().data
+    expect(withoutEarnings[0]).toBeCloseTo(TODAY_SUMMARY.totalValue - TODAY_SUMMARY.totalProfit)
+    expect(wrapper.get('[data-testid="period-back"]').text()).toBe('Back to 1M')
   })
 
   it('asks only for the figures of today when the reader returns to the tab', async () => {

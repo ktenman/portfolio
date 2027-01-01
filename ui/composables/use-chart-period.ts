@@ -3,10 +3,12 @@ import type { PortfolioSummaryDto, TimeRange } from '../models/generated/domain-
 import type { ChartSummary } from './use-portfolio-chart'
 import { sortSummariesByDateAsc } from '../services/summary-aggregator'
 import {
+  MIN_PERIOD_DAYS,
   clampPeriod,
   describePeriod,
   periodChange,
   periodLabel,
+  periodDays,
   type ChartPeriod,
 } from '../services/chart-period'
 
@@ -42,6 +44,10 @@ export function useChartPeriod(
     return opening && days.length ? [opening, ...days] : days
   })
   const loaded = computed(() => boundsOf(annual.value))
+  const initialBalance = computed(() => {
+    if (!year.value || !loaded.value?.from.startsWith(`${year.value}-`)) return null
+    return { date: `${year.value - 1}-12-31`, totalValue: 0, totalProfit: 0 }
+  })
   const today = computed(() => ordered.value[ordered.value.length - 1]?.date ?? '')
   const zoom = computed(() => clampTo(pinned.value, loaded.value))
   const zoomedPerformance = computed(() => within(annual.value, zoom.value))
@@ -64,7 +70,10 @@ export function useChartPeriod(
   const change = computed(() => {
     const shown = period.value ?? zoom.value
     if (!shown && year.value && loaded.value) {
-      return { ...periodChange(annual.value, loaded.value), phrase: `in ${year.value}` }
+      const opening = initialBalance.value
+      const days = opening ? [opening, ...annual.value] : annual.value
+      const bounds = { from: days[0].date, to: loaded.value.to }
+      return { ...periodChange(days, bounds), phrase: `in ${year.value}` }
     }
     if (!shown) return null
     return {
@@ -114,6 +123,10 @@ export function useChartPeriod(
     change,
     zoomLabel,
     backLabel,
+    yearOpeningProfit: computed(() => (zoom.value ? undefined : initialBalance.value?.totalProfit)),
+    needsYearBack: computed(() =>
+      Boolean(year.value && (!view.value || periodDays(view.value) < MIN_PERIOD_DAYS))
+    ),
     zoomIn,
     back,
     pickYear,

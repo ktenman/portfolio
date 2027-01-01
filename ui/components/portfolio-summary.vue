@@ -74,6 +74,7 @@
       </header>
 
       <div
+        v-if="!yearHistoryFailed"
         class="relative not-md-down:aspect-[2.05] not-md-down:w-[80.8%] md-down:-mx-6 md-down:h-[min(75vw,26rem)] print:h-auto!"
       >
         <p
@@ -104,6 +105,15 @@
         class="mt-3 mb-6 flex flex-wrap items-center justify-between gap-3 not-md-down:mb-10 not-md-down:w-[80.8%]"
         data-testid="chart-controls"
       >
+        <button
+          v-if="needsYearBack && !isRangeLoading"
+          type="button"
+          class="rounded-container border border-hairline-strong bg-surface px-3 py-1 text-label hover:bg-surface-hover"
+          data-testid="period-back"
+          @click="zoomOut"
+        >
+          Back to {{ backLabel }}
+        </button>
         <chart-range-filter
           :selected="selectedYear ? TimeRange.MAX : selectedRange"
           :latest-day="latestDay"
@@ -243,6 +253,7 @@ const {
   isLoadingError,
   isRecalculating,
   isRangeLoading,
+  isSeriesLoadingError,
   error,
   rangeError,
   calendarError,
@@ -257,8 +268,12 @@ const {
   loadBenchmarks,
 } = usePortfolioSummaryQuery(selectedPlatforms, queryRange, isFullHistory)
 
+const yearHistoryFailed = computed(() => selectedYear.value !== null && isSeriesLoadingError.value)
+
 const {
   period: chartPeriod,
+  yearOpeningProfit,
+  needsYearBack,
   today: latestDay,
   chartSummaries: zoomedChartSummaries,
   performanceSummaries: zoomedPerformanceSummaries,
@@ -269,7 +284,12 @@ const {
   back: zoomOut,
   pick: pickRange,
   pickYear,
-} = useChartPeriod(selectedRange, chartSummaries, performanceSummaries, selectedYear)
+} = useChartPeriod(
+  selectedRange,
+  chartSummaries,
+  computed(() => (yearHistoryFailed.value ? [] : performanceSummaries.value)),
+  selectedYear
+)
 
 const SMALLEST_DEPOSIT = 1
 
@@ -278,9 +298,10 @@ const added = computed(() => {
   return amount && Math.abs(amount) < SMALLEST_DEPOSIT ? 0 : amount
 })
 
-const { processedChartData } = usePortfolioChart(zoomedChartSummaries, () =>
-  zoomLabel.value || isRangeMixed.value ? undefined : rangeChange.value?.openingProfit
-)
+const { processedChartData } = usePortfolioChart(zoomedChartSummaries, () => {
+  if (zoomLabel.value) return yearOpeningProfit.value
+  return isRangeMixed.value ? undefined : rangeChange.value?.openingProfit
+})
 
 const { performanceChartData } = usePerformanceChart(zoomedPerformanceSummaries, benchmarks)
 
