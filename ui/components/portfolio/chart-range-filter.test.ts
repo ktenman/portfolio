@@ -249,13 +249,28 @@ describe('ChartRangeFilter', () => {
 
     expect(cell.text()).toBe('Custom')
   })
-})
 
-it('offers calendar years through the latest summary and closes on selection', async () => {
-  const wrapper = await openPicker(TimeRange.ONE_MONTH)
-  await wrapper.setProps({ latestDay: '2026-03-01' })
-  expect(labels(wrapper, 'Calendar year')).toEqual(['2026', '2025', '2024'])
-  await button(wrapper, 'Calendar year', '2025').trigger('click')
-  expect(wrapper.emitted('year')).toEqual([[2025]])
-  expect(isOpen(wrapper)).toBe(false)
+  it('shows three calendar years in ascending order below the length buttons', async () => {
+    const wrapper = await openPicker(TimeRange.ONE_MONTH)
+    const groups = wrapper.findAll('#period-picker [role="group"]')
+    expect(groups.map(row => row.attributes('aria-label'))).toEqual([
+      'Unit',
+      'Length',
+      'Calendar year',
+    ])
+    expect(labels(wrapper, 'Calendar year')).toEqual(['2024', '2025', '2026'])
+    await button(wrapper, 'Calendar year', '2025').trigger('click')
+    expect(wrapper.emitted('year')).toEqual([[2025]])
+    expect(isOpen(wrapper)).toBe(false)
+  })
+
+  it('keeps the active year highlighted when reopening the picker on a phone', async () => {
+    onPhone()
+    const wrapper = createWrapper(TimeRange.MAX, '2026')
+    vi.unstubAllGlobals()
+    expect(more(wrapper).text()).toBe('2026')
+    await more(wrapper).trigger('click')
+    expect(group(wrapper, 'Calendar year').get('[aria-pressed="true"]').text()).toBe('2026')
+    expect(button(wrapper, 'Calendar year', '2026').attributes('data-active')).toBe('true')
+  })
 })

@@ -31,6 +31,7 @@
         {{ length }}
       </button>
     </div>
+    <slot name="footer" />
   </div>
 </template>
 
