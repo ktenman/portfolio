@@ -8,7 +8,7 @@ const BUILD_INFO = {
 }
 
 export const stubShell: RouteStub = async page => {
-  await page.clock.setFixedTime(new Date('2026-12-30T12:00:00Z'))
+  await page.clock.setSystemTime(new Date('2026-12-30T12:00:00Z'))
   await page.route(apiRoute(API_ENDPOINTS.BUILD_INFO), route => route.fulfill({ json: BUILD_INFO }))
   await page.route(apiRoute(API_ENDPOINTS.PREFERENCES), route =>
     route.fulfill({ json: { owner: 'visual', theme: Theme.AUTO, settings: {} } })
