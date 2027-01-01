@@ -42,7 +42,21 @@
       :selected="selected"
       @change="emit('select', $event)"
       @pick="pick"
-    />
+    >
+      <div class="grid grid-cols-3 gap-y-1" role="group" aria-label="Calendar year">
+        <button
+          v-for="year in years"
+          :key="year"
+          :class="PERIOD_CELL"
+          :aria-pressed="zoomLabel === String(year)"
+          :data-active="zoomLabel === String(year) || undefined"
+          type="button"
+          @click="pickYear(year)"
+        >
+          {{ year }}
+        </button>
+      </div>
+    </period-popover>
   </div>
 </template>
 
@@ -51,17 +65,20 @@ import { computed, useTemplateRef } from 'vue'
 import { useMediaQuery } from '@vueuse/core'
 import { PERIOD_CELL, SHORTLIST, usePeriodPopover } from '../../composables/use-time-range'
 import type { TimeRange } from '../../models/generated/domain-models'
+import { tallinnDay } from '../../utils/iso-dates'
 import PeriodPopover from './period-popover.vue'
 
 const ROW_CELL = 'md-down:min-w-fit md-down:flex-1 md-down:px-1'
 
 const props = defineProps<{
+  latestDay?: string
   selected: TimeRange
   zoomLabel?: string | null
 }>()
 
 const emit = defineEmits<{
   select: [range: TimeRange]
+  year: [year: number]
 }>()
 
 const root = useTemplateRef('root')
@@ -70,10 +87,24 @@ const { open, close, toggle } = usePeriodPopover(root, moreButton)
 
 const isCompact = useMediaQuery('(max-width: 768px)')
 
+const years = computed(() => {
+  const latest = Math.max(
+    2026,
+    Number((props.latestDay || tallinnDay(new Date().toISOString())).slice(0, 4))
+  )
+  return Array.from({ length: latest - 2024 + 1 }, (_, index) => latest - index)
+})
+
+const pickYear = (year: number) => {
+  emit('year', year)
+  close()
+}
+
 const listed = computed(() => SHORTLIST.includes(props.selected))
 
 const moreLabel = computed(() => {
-  if (props.zoomLabel) return isCompact.value ? 'Custom' : props.zoomLabel
+  if (props.zoomLabel)
+    return isCompact.value && props.zoomLabel.length > 4 ? 'Custom' : props.zoomLabel
   return listed.value ? 'More' : props.selected
 })
 

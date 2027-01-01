@@ -250,3 +250,12 @@ describe('ChartRangeFilter', () => {
     expect(cell.text()).toBe('Custom')
   })
 })
+
+it('offers calendar years through the latest summary and closes on selection', async () => {
+  const wrapper = await openPicker(TimeRange.ONE_MONTH)
+  await wrapper.setProps({ latestDay: '2026-03-01' })
+  expect(labels(wrapper, 'Calendar year')).toEqual(['2026', '2025', '2024'])
+  await button(wrapper, 'Calendar year', '2025').trigger('click')
+  expect(wrapper.emitted('year')).toEqual([[2025]])
+  expect(isOpen(wrapper)).toBe(false)
+})

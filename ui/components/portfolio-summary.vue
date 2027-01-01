@@ -61,7 +61,7 @@
         </h1>
         <div class="headline-meta">
           <range-change-header
-            v-if="rangeChange"
+            v-if="rangeChange && (!selectedYear || (periodChange && !isRangeLoading))"
             :key="`${rangeChange.range}:${rangeChange.platforms}`"
             :amount="periodChange?.amount ?? rangeChange.changeAmount"
             :percent="periodChange?.percent ?? rangeChange.changePercent"
@@ -76,7 +76,14 @@
       <div
         class="relative not-md-down:aspect-[2.05] not-md-down:w-[80.8%] md-down:-mx-6 md-down:h-[min(75vw,26rem)] print:h-auto!"
       >
+        <p
+          v-if="selectedYear && !zoomedPerformanceSummaries.length && !isRangeLoading"
+          class="grid h-full place-items-center"
+        >
+          No portfolio data for {{ selectedYear }}
+        </p>
         <portfolio-chart
+          v-else
           :key="chartKey"
           v-model:period="chartPeriod"
           :data="activeChartData"
@@ -90,14 +97,20 @@
       </div>
 
       <AlertMessage v-if="rangeError" variant="warning" class="mt-3">
-        Could not load the {{ selectedRange }} chart range: {{ rangeError }}
+        Could not load the {{ selectedYear ?? selectedRange }} chart range: {{ rangeError }}
       </AlertMessage>
 
       <div
         class="mt-3 mb-6 flex flex-wrap items-center justify-between gap-3 not-md-down:mb-10 not-md-down:w-[80.8%]"
         data-testid="chart-controls"
       >
-        <chart-range-filter :selected="selectedRange" :zoom-label="zoomLabel" @select="pickRange" />
+        <chart-range-filter
+          :selected="selectedYear ? TimeRange.MAX : selectedRange"
+          :latest-day="latestDay"
+          @year="pickYear"
+          :zoom-label="zoomLabel"
+          @select="pickRange"
+        />
         <chart-mode-toggle :comparing="performanceChartData !== null" @near="loadBenchmarks" />
       </div>
 
@@ -152,7 +165,7 @@ import { usePortfolioChart, usePerformanceChart } from '../composables/use-portf
 import { useConfirm } from '../composables/use-confirm'
 import { usePlatformFilter } from '../composables/use-platform-filter'
 import { useTransactionPlatforms } from '../composables/use-transaction-platforms'
-import { SettingName } from '../models/generated/domain-models'
+import { SettingName, TimeRange } from '../models/generated/domain-models'
 import { useChartRange } from '../composables/use-time-range'
 import { useChartPeriod } from '../composables/use-chart-period'
 import { formatDateToString } from '../composables/use-quick-dates'
@@ -209,6 +222,8 @@ const {
 const filtersOpen = useLocalStorage(STORAGE_KEYS.SUMMARY_FILTERS_OPEN, true)
 
 const selectedRange = useChartRange()
+const selectedYear = ref<number | null>(null)
+const queryRange = computed(() => (selectedYear.value ? TimeRange.MAX : selectedRange.value))
 
 const interval = useStoredInterval()
 const isFullHistory = computed(() => interval.value !== 'daily')
@@ -240,7 +255,7 @@ const {
   fetchSummaries,
   hasMoreData,
   loadBenchmarks,
-} = usePortfolioSummaryQuery(selectedPlatforms, selectedRange, isFullHistory)
+} = usePortfolioSummaryQuery(selectedPlatforms, queryRange, isFullHistory)
 
 const {
   period: chartPeriod,
@@ -253,7 +268,8 @@ const {
   zoomIn,
   back: zoomOut,
   pick: pickRange,
-} = useChartPeriod(selectedRange, chartSummaries, performanceSummaries)
+  pickYear,
+} = useChartPeriod(selectedRange, chartSummaries, performanceSummaries, selectedYear)
 
 const SMALLEST_DEPOSIT = 1
 

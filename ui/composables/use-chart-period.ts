@@ -27,16 +27,24 @@ const clampTo = (period: ChartPeriod | null, bounds: ChartPeriod | null): ChartP
 export function useChartPeriod(
   range: Ref<TimeRange>,
   chartSummaries: Ref<ChartSummary[]>,
-  performanceSummaries: Ref<PortfolioSummaryDto[]>
+  performanceSummaries: Ref<PortfolioSummaryDto[]>,
+  year: Ref<number | null> = ref(null)
 ) {
   const drawn = ref<ChartPeriod | null>(null)
   const pinned = ref<ChartPeriod | null>(null)
 
   const ordered = computed(() => sortSummariesByDateAsc(performanceSummaries.value).map(toRaw))
-  const loaded = computed(() => boundsOf(ordered.value))
-  const today = computed(() => loaded.value?.to ?? '')
+  const annual = computed(() => {
+    if (!year.value) return ordered.value
+    const start = `${year.value}-01-01`
+    const days = within(ordered.value, { from: start, to: `${year.value}-12-31` })
+    const opening = ordered.value[ordered.value.indexOf(days[0]) - 1]
+    return opening && days.length ? [opening, ...days] : days
+  })
+  const loaded = computed(() => boundsOf(annual.value))
+  const today = computed(() => ordered.value[ordered.value.length - 1]?.date ?? '')
   const zoom = computed(() => clampTo(pinned.value, loaded.value))
-  const zoomedPerformance = computed(() => within(ordered.value, zoom.value))
+  const zoomedPerformance = computed(() => within(annual.value, zoom.value))
   const view = computed(() => boundsOf(zoomedPerformance.value))
   const period = computed({
     get: () => clampTo(drawn.value, view.value),
@@ -55,6 +63,9 @@ export function useChartPeriod(
 
   const change = computed(() => {
     const shown = period.value ?? zoom.value
+    if (!shown && year.value && loaded.value) {
+      return { ...periodChange(annual.value, loaded.value), phrase: `in ${year.value}` }
+    }
     if (!shown) return null
     return {
       ...periodChange(ordered.value, shown),
@@ -62,8 +73,12 @@ export function useChartPeriod(
     }
   })
 
-  const zoomLabel = computed(() => (zoom.value ? periodLabel(zoom.value, today.value) : null))
-  const backLabel = computed(() => (zoom.value ? range.value : null))
+  const zoomLabel = computed(() =>
+    zoom.value ? periodLabel(zoom.value, today.value) : (year.value?.toString() ?? null)
+  )
+  const backLabel = computed(() =>
+    zoom.value ? (year.value?.toString() ?? range.value) : year.value ? range.value : null
+  )
 
   const zoomIn = () => {
     const picked = period.value
@@ -73,25 +88,35 @@ export function useChartPeriod(
   }
 
   const back = () => {
+    if (!pinned.value) year.value = null
     drawn.value = null
     pinned.value = null
   }
 
+  const pickYear = (next: number) => {
+    back()
+    year.value = next
+  }
+
   const pick = (next: TimeRange) => {
     back()
+    year.value = null
     range.value = next
   }
 
   return {
     period,
     today,
-    chartSummaries: computed(() => (change.value ? zoomedPerformance.value : chartSummaries.value)),
+    chartSummaries: computed(() =>
+      year.value || change.value ? zoomedPerformance.value : chartSummaries.value
+    ),
     performanceSummaries: zoomedPerformance,
     change,
     zoomLabel,
     backLabel,
     zoomIn,
     back,
+    pickYear,
     pick,
   }
 }

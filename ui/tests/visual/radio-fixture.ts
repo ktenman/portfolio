@@ -444,7 +444,7 @@ export const stubRadioStations: RouteStub = async page => {
 }
 
 export const stubRadioStill: RouteStub = async page => {
-  await page.clock.setFixedTime(Date.now())
+  await page.clock.setFixedTime(new Date('2026-12-30T12:00:00Z'))
   await stubRadio(page)
 }
 

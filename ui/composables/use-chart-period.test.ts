@@ -237,3 +237,32 @@ describe('useChartPeriod', () => {
     expect(page.zoomLabel.value).toBeNull()
   })
 })
+
+describe('calendar years', () => {
+  it('includes January 1 gains, separates deposits and stops at year end', () => {
+    const page = usePage([
+      day('2024-12-31', 1000, 100),
+      day('2025-01-01', 1020, 120),
+      day('2025-12-31', 1320, 220),
+      ...SERIES,
+    ])
+    page.pickYear(2025)
+    expect(page.change.value).toEqual({ amount: 120, percent: 10, added: 200, phrase: 'in 2025' })
+    expect(page.zoomLabel.value).toBe('2025')
+    expect(page.chartSummaries.value).toHaveLength(3)
+    page.back()
+    expect(page.change.value).toBeNull()
+    expect(page.range.value).toBe(TimeRange.ONE_YEAR)
+  })
+
+  it('waits for history without showing returns from a different year', async () => {
+    const page = usePage()
+    page.pickYear(2024)
+    expect(page.chartSummaries.value).toEqual([])
+    expect(page.change.value).toBeNull()
+    await loadSeries(page, [day('2024-02-29', 100, 0), day('2024-12-31', 90, -10)])
+    expect(page.change.value?.percent).toBe(-10)
+    page.pick(TimeRange.YTD)
+    expect(page.zoomLabel.value).toBeNull()
+  })
+})
