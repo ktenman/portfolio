@@ -443,11 +443,6 @@ export const stubRadioStations: RouteStub = async page => {
   )
 }
 
-export const stubRadioStill: RouteStub = async page => {
-  await page.clock.setFixedTime(Date.now())
-  await stubRadio(page)
-}
-
 export const stubRadioPlannedSoon: RouteStub = async page => {
   await stubRadio(page)
   const day = radioDay()
